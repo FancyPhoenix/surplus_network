@@ -2,43 +2,29 @@
 
 ## English
 
-**Step 1 — Clone the repository (first time only)**
+**Step 1 — Clone the repository and set up the local database**
 
 ```bash
 git clone https://github.com/FancyPhoenix/surplus_network.git
 cd surplus_network
-```
-
-**Set up Node.js using `.nvmrc`**
-
-[`.nvmrc`](.nvmrc) specifies the Node.js version range for this project. It currently contains `26`, so `node --version` should show a version starting with `v26.`
-
-On macOS, Linux, or Windows with WSL, install `nvm` if needed and reopen your terminal. [Official nvm installation guide](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-From the cloned repository folder, run these commands. `nvm install` reads `.nvmrc` and installs a matching Node.js version. `nvm use` selects it in the current terminal. Run `nvm use` again when you start work in a new terminal.
-
-```bash
 nvm install
-nvm use
-node --version
-```
-
-On Windows without WSL, open `.nvmrc`, install a matching version with the Windows installer, then open a new terminal and verify with `node --version`. [Official Node.js downloads](https://nodejs.org/en/download)
-
-Once the version matches, run these commands from the repository folder.
-
-```bash
 npm ci
+cp .env.example .env.local
+# Open Docker Desktop and wait for it to start.
+npm run db:setup
 npm run dev
 ```
-
-Open `http://localhost:3000`. Press `Ctrl+C` to stop the dev server.
 
 **Step 2 — Get the latest code**
 
 ```bash
 git switch main
 git pull --ff-only origin main
+nvm use
+npm ci
+test -f .env.local || cp .env.example .env.local
+# Open Docker Desktop and wait for it to start.
+npm run db:setup
 ```
 
 **Step 3 — Create a branch and start your work**
@@ -56,6 +42,20 @@ git switch -c <your-branch-name>
 ```
 
 Once Git switches to your new branch, start making your changes there.
+
+**Local database workflow**
+
+```bash
+npm run db:reset
+npm run db:generate
+npm run db:migrate:local
+```
+
+**Drizzle Studio**
+
+```bash
+npm run db:studio
+```
 
 **Step 4 — Check your changes**
 
@@ -75,7 +75,7 @@ git status --short
 git diff
 git add src/app/page.tsx
 git diff --cached
-git commit -m "Add navigation bar"
+git commit -m "<your-commit-message>"
 ```
 
 Replace the example path and commit message with your own. Keep the commit focused. If you changed dependencies, include `package-lock.json`. Keep secrets, `.env` files, and `.next/` out of the commit.
@@ -97,43 +97,29 @@ This pushes your current branch to GitHub under the same name.
 
 ## မြန်မာဘာသာ
 
-**အဆင့် ၁ — Repository ကို clone လုပ်ပါ (ပထမအကြိမ်သာ)**
+**အဆင့် ၁ — Repository ကို clone လုပ်ပြီး local database ကို ပြင်ဆင်ပါ**
 
 ```bash
 git clone https://github.com/FancyPhoenix/surplus_network.git
 cd surplus_network
-```
-
-**`.nvmrc` အတိုင်း Node.js version သတ်မှတ်ပါ**
-
-[`.nvmrc`](.nvmrc) ဖိုင်မှာ ဒီ project အတွက် သုံးရမယ့် Node.js version ကို သတ်မှတ်ထားပါတယ်။ လက်ရှိမှာ `26` လို့ သတ်မှတ်ထားတာကြောင့် `node --version` ရလဒ်က `v26.` နဲ့ စရပါမယ်။
-
-macOS၊ Linux သို့မဟုတ် Windows မှာ WSL သုံးနေရင် `nvm` မရှိသေးပါက အရင် install လုပ်ပြီး terminal ကို ပြန်ဖွင့်ပါ။ [nvm တရားဝင် install လမ်းညွှန်](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Clone လုပ်ထားတဲ့ repository folder ထဲမှာ အောက်က command တွေကို run ပါ။ `nvm install` က `.nvmrc` ကို ဖတ်ပြီး ကိုက်ညီတဲ့ Node.js version ကို install လုပ်ပေးပါတယ်။ `nvm use` က လက်ရှိ terminal မှာ အဲဒီ version ကို ရွေးပေးပါတယ်။ Terminal အသစ်ဖွင့်ပြီး အလုပ်စတိုင်း `nvm use` ကို ပြန် run ပါ။
-
-```bash
 nvm install
-nvm use
-node --version
-```
-
-Windows မှာ WSL မသုံးရင် `.nvmrc` ဖိုင်ကို ဖွင့်ကြည့်ပြီး ကိုက်ညီတဲ့ version ကို Windows installer နဲ့ install လုပ်ပါ။ ပြီးရင် terminal အသစ်ဖွင့်ပြီး `node --version` နဲ့ စစ်ပါ။ [Node.js တရားဝင် download စာမျက်နှာ](https://nodejs.org/en/download)
-
-Version ကိုက်ညီပြီဆိုရင် repository folder ထဲမှာ အောက်က command တွေကို run ပါ။
-
-```bash
 npm ci
+cp .env.example .env.local
+# Docker Desktop ကို ဖွင့်ပြီး အဆင်သင့်ဖြစ်တဲ့အထိ စောင့်ပါ။
+npm run db:setup
 npm run dev
 ```
-
-`http://localhost:3000` ကို ဖွင့်ပါ။ Dev server ကို ရပ်ရန် `Ctrl+C` နှိပ်ပါ။
 
 **အဆင့် ၂ — နောက်ဆုံး code ကို ရယူပါ**
 
 ```bash
 git switch main
 git pull --ff-only origin main
+nvm use
+npm ci
+test -f .env.local || cp .env.example .env.local
+# Docker Desktop ကို ဖွင့်ပြီး အဆင်သင့်ဖြစ်တဲ့အထိ စောင့်ပါ။
+npm run db:setup
 ```
 
 **အဆင့် ၃ — Branch အသစ် ဖန်တီးပြီး အလုပ်စပါ**
@@ -151,6 +137,20 @@ git switch -c <your-branch-name>
 ```
 
 Git က branch အသစ်ကို ပြောင်းပေးပြီးတာနဲ့ ကိုယ်လုပ်ရမယ့် အပြောင်းအလဲတွေကို အဲဒီ branch မှာ စလုပ်ပါ။
+
+**Local database ပြောင်းလဲမှုများ**
+
+```bash
+npm run db:reset
+npm run db:generate
+npm run db:migrate:local
+```
+
+**Drizzle Studio**
+
+```bash
+npm run db:studio
+```
 
 **အဆင့် ၄ — ကိုယ်ပြောင်းထားတာတွေကို စစ်ဆေးပါ**
 
@@ -170,7 +170,7 @@ git status --short
 git diff
 git add src/app/page.tsx
 git diff --cached
-git commit -m "Add navigation bar"
+git commit -m "<your-commit-message>"
 ```
 
 နမူနာ file path နဲ့ commit message နေရာမှာ ကိုယ်ပြင်ထားတာကို ထည့်ပါ။ သက်ဆိုင်တဲ့ ပြောင်းလဲမှုတွေကိုပဲ commit လုပ်ပါ။ Dependency ပြောင်းထားလျှင် `package-lock.json` ကိုပါ ထည့်ပါ။ လျှို့ဝှက်အချက်အလက်၊ `.env` ဖိုင်တွေနဲ့ `.next/` ကို commit ထဲ မထည့်ပါနဲ့။
