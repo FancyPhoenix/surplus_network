@@ -17,7 +17,7 @@ type ShopProfileViewProps = {
 export function ShopProfileView({
   shop,
   listings,
-  backHref = "/shop-profile",
+  backHref = "/shops",
   backLabel = "Back to shops",
   onGetDirections,
   onReportListing,

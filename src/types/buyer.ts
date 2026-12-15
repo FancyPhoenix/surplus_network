@@ -26,3 +26,15 @@ export interface FoodListing {
   imageUrl?: string;
   imageAlt?: string;
 }
+
+export interface ShopListItem {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  distanceLabel: string;
+  approved: boolean;
+  availableItemsCount: number;
+  imageUrl?: string;
+  imageAlt?: string;
+}

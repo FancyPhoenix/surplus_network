@@ -20,7 +20,7 @@ export function BuyerTopNav({
     icon: typeof Home;
   }> = [
     { key: "home", label: "Home", href: "/food", icon: Home },
-    { key: "shops", label: "Shops", href: "/shop-profile", icon: Store },
+    { key: "shops", label: "Shops", href: "/shops", icon: Store },
     { key: "profile", label: "Profile", href: "#", icon: User },
   ];
 
