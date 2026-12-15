@@ -1,0 +1,416 @@
+"use client";
+
+import {
+  CheckCircle2,
+  Image as ImageIcon,
+  Mail,
+  MapPin,
+  Phone,
+  Store,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { useState } from "react";
+
+type Shop = {
+  id: string;
+  name: string;
+  kind: string;
+  area: string;
+  submitted: string;
+  address: string;
+  phone: string;
+  email: string;
+  locationSet: boolean;
+};
+
+const initialShops: Shop[] = [
+  {
+    id: "yummy-cake-house",
+    name: "Yummy Cake House",
+    kind: "Cake shop",
+    area: "Bahan",
+    submitted: "yesterday",
+    address: "No. 23, Kan Road, Bahan Township, Yangon",
+    phone: "+95 9 777 123 210",
+    email: "yummy.cake@gmail.com",
+    locationSet: true,
+  },
+  {
+    id: "mamas-mini-mart",
+    name: "Ma Ma’s Mini Mart",
+    kind: "Mini mart",
+    area: "Hlaing",
+    submitted: "5 h ago",
+    address: "No. 8, Insein Road, Hlaing Township, Yangon",
+    phone: "+95 9 777 555 210",
+    email: "mamas.minimart@gmail.com",
+    locationSet: false,
+  },
+  {
+    id: "golden-lotus-tea-shop",
+    name: "Golden Lotus Tea Shop",
+    kind: "Tea shop",
+    area: "Kamayut",
+    submitted: "2 h ago",
+    address: "No. 8, Pyay Road, Kamayut Township, Yangon",
+    phone: "+95 9 777 222 210",
+    email: "goldenlotus.tea@gmail.com",
+    locationSet: true,
+  },
+];
+
+const rejectionReasons = [
+  "Photo doesn’t show a real shop",
+  "Address or map pin looks wrong",
+  "Duplicate or fake shop",
+  "Something else",
+];
+
+export function ShopApprovals() {
+  const [shops, setShops] = useState(initialShops);
+  const [selectedId, setSelectedId] = useState(initialShops[2].id);
+  const [checks, setChecks] = useState([true, true, false]);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [ownerMessage, setOwnerMessage] = useState("");
+  const [message, setMessage] = useState("");
+
+  const selectedShop = shops.find((shop) => shop.id === selectedId);
+
+  function decideShop(approved: boolean) {
+    if (!selectedShop || (!approved && !rejectionReason)) return;
+    const outcome = approved
+      ? `${selectedShop.name} approved (demo only)`
+      : `${selectedShop.name} rejected: ${rejectionReason}${
+          ownerMessage ? ` — ${ownerMessage}` : ""
+        } (demo only)`;
+    setMessage(outcome);
+    setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
+    setSelectedId((current) => {
+      const next = shops.find((shop) => shop.id !== current);
+      return next?.id ?? "";
+    });
+    setRejecting(false);
+    setRejectionReason("");
+    setOwnerMessage("");
+  }
+
+  function openRejectDialog() {
+    setRejectionReason("");
+    setOwnerMessage("");
+    setRejecting(true);
+  }
+
+  function closeRejectDialog() {
+    setRejecting(false);
+    setRejectionReason("");
+    setOwnerMessage("");
+  }
+
+  function toggleCheck(index: number) {
+    setChecks((current) =>
+      current.map((checked, itemIndex) =>
+        itemIndex === index ? !checked : checked,
+      ),
+    );
+  }
+
+  return (
+    <div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] lg:gap-7">
+        <section aria-labelledby="shop-approvals-title">
+          <div className="mb-4">
+            <h1 id="shop-approvals-title" className="text-title">
+              Shop approvals
+            </h1>
+            <p className="mt-1 text-caption text-ink-600">
+              {shops.length} waiting · oldest first
+            </p>
+          </div>
+
+          <ul className="space-y-3">
+            {shops.map((shop) => (
+              <li key={shop.id}>
+                <button
+                  type="button"
+                  aria-pressed={selectedId === shop.id}
+                  onClick={() => {
+                    setSelectedId(shop.id);
+                    setChecks([true, true, false]);
+                    setMessage("");
+                  }}
+                  className="flex min-h-[78px] w-full items-center gap-3 rounded-card border border-ink-200 bg-white p-3 text-left shadow-card transition-colors hover:border-brand-500 aria-pressed:border-2 aria-pressed:border-brand-600"
+                >
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
+                    <Store aria-hidden="true" size={20} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-body-sm font-bold">
+                      {shop.name}
+                    </span>
+                    <span className="mt-0.5 block truncate text-caption text-ink-600">
+                      {shop.kind} · {shop.area} · {shop.submitted}
+                    </span>
+                    <span
+                      className={`mt-1 inline-block rounded-full px-2 py-0.5 text-micro font-bold ${
+                        shop.locationSet
+                          ? "bg-brand-100 text-brand-700"
+                          : "bg-warn-100 text-warn-700"
+                      }`}
+                    >
+                      {shop.locationSet ? "Location set" : "No location yet"}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {shops.length === 0 && (
+            <div className="rounded-card border border-ink-200 bg-white p-5 text-center">
+              <CheckCircle2
+                aria-hidden="true"
+                className="mx-auto text-brand-600"
+                size={28}
+              />
+              <p className="mt-2 text-body-sm font-bold">All caught up</p>
+              <p className="mt-1 text-caption text-ink-600">
+                No shop approvals are waiting.
+              </p>
+            </div>
+          )}
+        </section>
+
+        {selectedShop ? (
+          <section aria-labelledby="selected-shop-title" className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="selected-shop-title" className="text-h3">
+                  {selectedShop.name}
+                </h2>
+                <p className="mt-1 text-caption text-ink-600">
+                  {selectedShop.kind} · Submitted {selectedShop.submitted}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={openRejectDialog}
+                  className="h-10 rounded-btn border border-danger-500 bg-white px-4 text-body-sm font-bold text-danger-600 hover:bg-danger-100"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => decideShop(true)}
+                  className="h-10 rounded-btn bg-brand-600 px-4 text-body-sm font-bold text-white hover:bg-brand-700"
+                >
+                  Approve shop
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(260px,1fr)]">
+              <div className="flex min-h-[250px] items-center justify-center rounded-card bg-brand-100 p-6 text-center text-brand-700">
+                <div>
+                  <ImageIcon
+                    aria-hidden="true"
+                    size={30}
+                    className="mx-auto"
+                    strokeWidth={1.8}
+                  />
+                  <p className="mt-2 text-caption font-bold">
+                    Shop photo from the owner
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-card border border-ink-200 bg-white p-4 shadow-card">
+                <InfoRow icon={MapPin} label="Address">
+                  {selectedShop.address}
+                </InfoRow>
+                <InfoRow icon={MapPin} label="Shop location">
+                  Set by the owner from inside the shop
+                  <a
+                    href={`https://maps.google.com/?q=${encodeURIComponent(selectedShop.address)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ml-2 inline-flex rounded-full bg-brand-100 px-2 py-1 text-micro font-bold text-brand-700"
+                  >
+                    Map
+                  </a>
+                </InfoRow>
+                <InfoRow icon={Phone} label="Contact phone">
+                  <a
+                    href={`tel:${selectedShop.phone.replace(/\s/g, "")}`}
+                    className="font-bold text-ink-900"
+                  >
+                    {selectedShop.phone} <span className="text-brand-700">Call</span>
+                  </a>
+                </InfoRow>
+                <InfoRow icon={Mail} label="Owner email" last>
+                  <a
+                    href={`mailto:${selectedShop.email}`}
+                    className="break-all font-bold text-ink-900"
+                  >
+                    {selectedShop.email}
+                  </a>
+                </InfoRow>
+              </div>
+            </div>
+
+            <section className="mt-4 rounded-card border border-ink-200 bg-white p-4 shadow-card">
+              <h3 className="text-body-sm font-bold">Before approving</h3>
+              <ul className="mt-3 space-y-2">
+                {[
+                  "The photo shows a real shop front or sign",
+                  "The address matches the photo and map pin",
+                  "Someone answered the contact phone",
+                ].map((text, index) => (
+                  <li key={text}>
+                    <label className="flex cursor-pointer items-start gap-2 text-caption text-ink-900">
+                      <input
+                        type="checkbox"
+                        checked={checks[index]}
+                        onChange={() => toggleCheck(index)}
+                        className="mt-0.5 size-4 accent-brand-600"
+                      />
+                      {text}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </section>
+        ) : (
+          <div className="hidden min-h-80 items-center justify-center rounded-card border border-ink-200 bg-white text-center text-caption text-ink-600 lg:flex">
+            Select a shop to review its details.
+          </div>
+        )}
+      </div>
+
+      {message && (
+        <p
+          role="status"
+          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-full bg-ink-900 px-4 py-3 text-body-sm font-bold text-white shadow-toast lg:bottom-6"
+        >
+          {message}
+        </p>
+      )}
+
+      {rejecting && selectedShop && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
+          role="presentation"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-title"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-dialog bg-white p-6 shadow-toast"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="reject-title" className="text-h3">
+                  Reject this shop?
+                </h2>
+                <p className="mt-2 text-body-sm text-ink-600">
+                  {selectedShop.name} will not be able to publish listings.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close rejection dialog"
+                onClick={closeRejectDialog}
+                className="flex size-9 items-center justify-center rounded-xl text-ink-600 hover:bg-ink-100"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </div>
+            <fieldset className="mt-5">
+              <legend className="text-body-sm font-bold">
+                Reason for rejection
+              </legend>
+              <div className="mt-2 space-y-2">
+                {rejectionReasons.map((reason) => (
+                  <label
+                    key={reason}
+                    className="flex cursor-pointer items-center gap-3 rounded-btn border border-ink-200 p-3 text-body-sm hover:bg-ink-100"
+                  >
+                    <input
+                      type="radio"
+                      name="rejection-reason"
+                      value={reason}
+                      checked={rejectionReason === reason}
+                      onChange={() => setRejectionReason(reason)}
+                      className="size-4 accent-danger-600"
+                    />
+                    {reason}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="mt-4 grid gap-2">
+              <span className="text-body-sm font-bold">
+                Message to the owner (optional)
+              </span>
+              <textarea
+                rows={3}
+                value={ownerMessage}
+                onChange={(event) => setOwnerMessage(event.target.value)}
+                placeholder="Tell the shop owner what needs to be corrected"
+                className="resize-y rounded-btn border border-ink-200 p-3 text-body outline-none focus:border-brand-600"
+              />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeRejectDialog}
+                className="h-11 rounded-btn border border-ink-200 px-4 text-body-sm font-bold hover:bg-ink-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => decideShop(false)}
+                disabled={!rejectionReason}
+                className="h-11 rounded-btn bg-danger-500 px-4 text-body-sm font-bold text-white hover:bg-danger-600 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Reject shop
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InfoRow({
+  icon: Icon,
+  label,
+  children,
+  last = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: React.ReactNode;
+  last?: boolean;
+}) {
+  return (
+    <div
+      className={`flex gap-3 py-3 ${
+        last ? "" : "border-b border-ink-200"
+      }`}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
+        <Icon aria-hidden="true" size={16} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-caption text-ink-600">{label}</p>
+        <div className="mt-0.5 text-body-sm">{children}</div>
+      </div>
+    </div>
+  );
+}
