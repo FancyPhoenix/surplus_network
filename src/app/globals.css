@@ -99,8 +99,18 @@
     max-width: var(--container-tablet);
   }
 
+  /* 1200px of content plus the side padding, so a 1440px screen gets 120px edges. */
   @variant lg {
-    max-width: var(--container-content);
+    max-width: calc(var(--container-content) + --spacing(8));
+  }
+}
+
+/* Horizontal scrollers (category chips) that should not show a scrollbar. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
