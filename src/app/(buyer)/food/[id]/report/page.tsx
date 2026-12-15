@@ -1,0 +1,71 @@
+import { ChevronLeft, ImageIcon, Store } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ReportForm } from "@/components/buyer/report/report-form";
+import { findFoodById, isFree, shopFor } from "@/lib/buyer/food";
+import { formatKyat } from "@/lib/format";
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/food/[id]/report">): Promise<Metadata> {
+  const listing = findFoodById((await params).id);
+  return {
+    title: `${listing ? `Report ${listing.name}` : "Food not found"} | Surplus Network`,
+  };
+}
+
+/** Report a food post. Mobile: full screen. Desktop: centred card, like a dialog. */
+export default async function ReportPage({
+  params,
+}: PageProps<"/food/[id]/report">) {
+  const listing = findFoodById((await params).id);
+  if (!listing) notFound();
+
+  const shop = shopFor(listing);
+
+  return (
+    <div className="mx-auto flex w-full max-w-140 flex-col gap-4 lg:gap-5">
+      <Link
+        href={`/food/${listing.id}`}
+        className="flex items-center gap-1.5 self-start rounded-badge text-body-sm font-bold text-ink-600 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      >
+        <ChevronLeft aria-hidden="true" className="size-4" />
+        Back to the post
+      </Link>
+
+      <div className="flex flex-col gap-5 lg:rounded-dialog lg:border lg:border-ink-200 lg:bg-white lg:p-8">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h3 text-ink-900 lg:text-h2">Report this post</h1>
+          <p className="text-body font-medium text-ink-600">
+            Tell us what went wrong so we can keep food posts safe and correct.
+          </p>
+        </div>
+
+        <section
+          aria-label="Post you are reporting"
+          className="flex items-center gap-3 rounded-card border border-ink-200 bg-white p-3 lg:bg-ink-100"
+        >
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-100">
+            <ImageIcon aria-hidden="true" className="size-5 text-brand-500" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="truncate text-body-lg font-bold text-ink-900">
+              {listing.name}
+            </p>
+            <p className="flex min-w-0 items-center gap-1 text-caption font-semibold text-ink-600">
+              <Store aria-hidden="true" className="size-3.25 shrink-0" />
+              <span className="truncate">{shop.name}</span>
+              <span aria-hidden="true">·</span>
+              <span className="shrink-0 text-brand-700">
+                {isFree(listing) ? "FREE" : formatKyat(listing.price!)}
+              </span>
+            </p>
+          </div>
+        </section>
+
+        <ReportForm foodId={listing.id} />
+      </div>
+    </div>
+  );
+}
