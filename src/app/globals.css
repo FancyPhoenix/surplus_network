@@ -1,26 +1,111 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Surplus Network design tokens.
+ * Source of truth: DESIGN_SYSTEM.md (mirrors the Figma `surplus/` variables).
+ * Use the generated utilities (bg-brand-600, text-h1, rounded-card, shadow-card,
+ * max-w-content, ...) instead of raw hex values or arbitrary sizes.
+ */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Plus Jakarta Sans is loaded in layout.tsx via next/font as --font-jakarta */
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  /* Brand (green) */
+  --color-brand-50: #f1faf5;
+  --color-brand-100: #e4f5ec;
+  --color-brand-500: #22a565;
+  --color-brand-600: #0f8a4f;
+  --color-brand-700: #0b6b3d;
+
+  /* Neutral */
+  --color-ink-100: #f4f7f5;
+  --color-ink-200: #e2e9e5;
+  --color-ink-400: #93a29a;
+  --color-ink-600: #5b6b63;
+  --color-ink-900: #13211a;
+
+  /* Status */
+  --color-warn-100: #fff3dc;
+  --color-warn-500: #f29a0b;
+  --color-warn-700: #b45309;
+  --color-danger-100: #fdecec;
+  --color-danger-500: #d64545;
+  --color-danger-600: #b83232;
+
+  /* Type scale (Display to Button include weight 800; add font-* for the rest) */
+  --text-display: 44px;
+  --text-display--line-height: 52px;
+  --text-display--font-weight: 800;
+  --text-h1: 30px;
+  --text-h1--line-height: 38px;
+  --text-h1--font-weight: 800;
+  --text-h1-mobile: 26px;
+  --text-h1-mobile--line-height: 32px;
+  --text-h1-mobile--font-weight: 800;
+  --text-h2: 24px;
+  --text-h2--line-height: 30px;
+  --text-h2--font-weight: 800;
+  --text-h3: 20px;
+  --text-h3--line-height: 26px;
+  --text-h3--font-weight: 800;
+  --text-title: 18px;
+  --text-title--line-height: 24px;
+  --text-title--font-weight: 800;
+  --text-button: 16px;
+  --text-button--line-height: 20px;
+  --text-button--font-weight: 800;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-body: 14px;
+  --text-body--line-height: 21px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 19px;
+  --text-caption: 12px;
+  --text-caption--line-height: 17px;
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+
+  /* Radius */
+  --radius-badge: 8px;
+  --radius-btn: 14px;
+  --radius-card: 18px;
+  --radius-dialog: 24px;
+
+  /* Shadows */
+  --shadow-card: 0 4px 14px rgba(13, 51, 31, 0.08);
+  --shadow-cta: 0 8px 18px rgba(15, 138, 79, 0.28);
+  --shadow-toast: 0 8px 20px rgba(0, 0, 0, 0.2);
+
+  /* Layout widths */
+  --container-tablet: 640px; /* centered column on tablet (md) */
+  --container-content: 1200px; /* max content width on desktop (lg) */
+}
+
+/*
+ * Spacing uses Tailwind's default 4px scale (--spacing: 0.25rem):
+ * 1=4px, 2=8px, 3=12px, 4=16px, 5=20px, 6=24px, 8=32px, 10=40px, 12=48px.
+ */
+
+/* Responsive page wrapper: mobile 16px edges, tablet 640px column, desktop 1200px content. */
+@utility page-container {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: --spacing(4);
+
+  @variant md {
+    max-width: var(--container-tablet);
+  }
+
+  @variant lg {
+    max-width: var(--container-content);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  body {
+    @apply bg-ink-100 font-sans text-body font-medium text-ink-900 antialiased;
+  }
 }
