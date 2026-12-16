@@ -15,6 +15,13 @@
       "when": 1797231592581,
       "tag": "0001_insert_test_data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797480000000,
+      "tag": "0002_create_marketplace_schema",
+      "breakpoints": true
     }
   ]
 }
