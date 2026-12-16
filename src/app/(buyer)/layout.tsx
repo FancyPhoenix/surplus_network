@@ -1,12 +1,8 @@
-import { BuyerHeader } from "@/components/buyer/buyer-header";
+import { WorkspaceLayout } from "@/components/workspace-layout";
+import { requireDemoAccountType } from "@/lib/demo-account";
 
-export default function BuyerLayout({ children }: LayoutProps<"/">) {
-  return (
-    <>
-      <BuyerHeader />
-      <main className="page-container pt-8 pb-[calc(var(--spacing)*24+env(safe-area-inset-bottom))] lg:pb-8">
-        {children}
-      </main>
-    </>
-  );
+export default async function BuyerLayout({ children }: LayoutProps<"/">) {
+  await requireDemoAccountType("buyer");
+
+  return <WorkspaceLayout accountType="buyer">{children}</WorkspaceLayout>;
 }
