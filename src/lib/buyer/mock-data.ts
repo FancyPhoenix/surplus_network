@@ -40,7 +40,7 @@ export const shops: Record<string, Shop> = {
     id: "shwe-bakery",
     name: "Shwe Bakery",
     category: "bakery",
-    address: "No. 12, Kyun Taw Road, Sanchaung Township, Yangon",
+    address: "No. 12, Hanthawaddy Road, Sanchaung Township, Yangon",
   },
   "golden-tea-house": {
     id: "golden-tea-house",
