@@ -6,11 +6,10 @@ import {
   availableCounts,
   findNearbyFood,
   foodFiltersHref,
-  parseFoodFilters,
+  type FoodFilters,
 } from "@/lib/buyer/food";
 
-export default async function Home({ searchParams }: PageProps<"/">) {
-  const filters = parseFoodFilters(await searchParams);
+export function BuyerHome({ filters }: { filters: FoodFilters }) {
   const listings = findNearbyFood(filters);
 
   // Keep the active tab and category when searching.
