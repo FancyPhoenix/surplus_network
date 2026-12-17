@@ -10,7 +10,7 @@ type Props = PageProps<"/shops/[shopId]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shopId } = await params;
-  const shop = getDemoShopProfile(shopId);
+  const shop = await getDemoShopProfile(shopId);
 
   return {
     title: shop
@@ -26,7 +26,7 @@ export function generateStaticParams() {
 
 export default async function ShopProfilePage({ params }: Props) {
   const { shopId } = await params;
-  const shop = getDemoShopProfile(shopId);
+  const shop = await getDemoShopProfile(shopId);
 
   if (!shop) {
     notFound();

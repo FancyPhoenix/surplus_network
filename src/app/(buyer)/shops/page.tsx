@@ -1,18 +1,93 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SearchForm } from "@/components/buyer/search-form";
+import { ShopRow } from "@/components/buyer/shop-row";
+import {
+  parseShopFilters,
+  shopCategoryChips,
+  shopFiltersHref,
+  shopRepository,
+} from "@/lib/buyer/shops";
 
 export const metadata: Metadata = { title: "Shops | Surplus Network" };
 
-export default function ShopsPage() {
+export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
+  const filters = parseShopFilters(await searchParams);
+  const shops = await shopRepository.list(filters);
+
+  const keepParams: Record<string, string> =
+    filters.category === "all" ? {} : { category: filters.category };
+
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-h1-mobile text-brand-700 lg:text-h1">Shops</h1>
-      <Link
-        href="/shops/shwe-bakery"
-        className="w-fit rounded-btn bg-brand-600 px-4 py-3 text-button font-extrabold text-white transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+    <div className="flex flex-col gap-4 lg:gap-6">
+      <section className="flex flex-col gap-3.5 lg:gap-2">
+        <h1 className="text-h1-mobile text-ink-900 lg:text-[30px]/normal lg:font-extrabold">
+          Shops near you
+        </h1>
+        <p className="text-body-sm text-ink-600 lg:text-body">
+          <span className="lg:hidden">
+            Sanchaung, Yangon · nearest first
+          </span>
+          <span className="hidden lg:inline">
+            Sanchaung, Yangon · nearest first · approved shops only
+          </span>
+        </p>
+        <SearchForm
+          variant="field"
+          action="/shops"
+          query={filters.query}
+          keepParams={keepParams}
+          placeholder="Search shops"
+          screenReaderLabel="Search shops"
+          className="lg:max-w-105"
+        />
+      </section>
+
+      <div
+        role="group"
+        aria-label="Filter shops by category"
+        className="flex gap-2 overflow-x-auto pb-1"
       >
-        View demo shop profile
-      </Link>
+        {shopCategoryChips.map(({ slug, label }) => {
+          const active = filters.category === slug;
+
+          return (
+            <Link
+              key={slug}
+              href={shopFiltersHref({ query: filters.query, category: slug })}
+              scroll={false}
+              aria-current={active ? "page" : undefined}
+              className={`shrink-0 rounded-full px-3.5 py-1.75 text-caption font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${active ? "bg-ink-900 text-white" : "border border-ink-200 bg-white text-ink-600 hover:text-ink-900"}`}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+
+      {shops.length > 0 ? (
+        <ul className="grid gap-3 lg:grid-cols-2 lg:gap-6">
+          {shops.map((shop) => (
+            <li key={shop.id}>
+              <ShopRow shop={shop} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-col items-center gap-3 rounded-card border border-ink-200 bg-white p-6 text-center">
+          <p className="text-body-lg font-bold">No shops found</p>
+          <p className="text-body-sm text-ink-600">
+            Try another name or category.
+          </p>
+          <Link
+            href="/shops"
+            scroll={false}
+            className="rounded-btn border-1.5 border-brand-600 px-4 py-2.5 text-body-lg font-bold text-brand-700 hover:bg-brand-50"
+          >
+            Clear filters
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
