@@ -11,6 +11,7 @@ export const currentBuyer = {
   locationName: "Sanchaung, Yangon",
   locationUpdatedLabel: "Last updated 2 min ago",
   mealsRescuedThisMonth: 12,
+  savedThisMonthKyats: 14600,
 };
 
 export type FoodCategory =
