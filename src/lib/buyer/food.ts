@@ -78,28 +78,40 @@ function listingsForTab(tab: FoodTab) {
   );
 }
 
-/** Food still available to pick up, per tab, for the tab counters. */
-export function availableCounts(): Record<FoodTab, number> {
+function matchesFilters(
+  listing: FoodListing,
+  { category, query }: Pick<FoodFilters, "category" | "query">,
+) {
+  const needle = query.toLowerCase();
+  const shop = shopFor(listing);
+
+  return (
+    (category === "all" || shop.category === category) &&
+    (!needle ||
+      listing.name.toLowerCase().includes(needle) ||
+      shop.name.toLowerCase().includes(needle))
+  );
+}
+
+/**
+ * Food still available to pick up, per tab, for the tab counters.
+ * Follows the selected category and search so the numbers match the list.
+ */
+export function availableCounts(
+  filters: Pick<FoodFilters, "category" | "query">,
+): Record<FoodTab, number> {
   const count = (tab: FoodTab) =>
-    listingsForTab(tab).filter((listing) => !isSoldOut(listing)).length;
+    listingsForTab(tab).filter(
+      (listing) => !isSoldOut(listing) && matchesFilters(listing, filters),
+    ).length;
 
   return { discount: count("discount"), free: count("free") };
 }
 
 /** Nearest first, with sold-out food moved to the end. */
-export function findNearbyFood({ tab, category, query }: FoodFilters) {
-  const needle = query.toLowerCase();
-
-  return listingsForTab(tab)
-    .filter(
-      (listing) => category === "all" || shopFor(listing).category === category,
-    )
-    .filter(
-      (listing) =>
-        !needle ||
-        listing.name.toLowerCase().includes(needle) ||
-        shopFor(listing).name.toLowerCase().includes(needle),
-    )
+export function findNearbyFood(filters: FoodFilters) {
+  return listingsForTab(filters.tab)
+    .filter((listing) => matchesFilters(listing, filters))
     .sort(
       (a, b) =>
         Number(isSoldOut(a)) - Number(isSoldOut(b)) ||

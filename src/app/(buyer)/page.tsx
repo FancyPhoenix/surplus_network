@@ -23,7 +23,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <HomeHero query={filters.query} keepParams={keepParams} />
 
       <div className="flex flex-col gap-4 lg:gap-6">
-        <HomeFilters filters={filters} counts={availableCounts()} />
+        <HomeFilters filters={filters} counts={availableCounts(filters)} />
 
         <section aria-labelledby="nearby-food" className="flex flex-col gap-4 lg:gap-6">
           <div className="flex items-end justify-between gap-4">
