@@ -79,6 +79,12 @@ const demoShopDetails: Record<string, DemoShopDetails> = {
     approved: true,
     mealsRescued: 231,
   },
+  "ko-zaw-fruit-stall": {
+    distanceMeters: 1100,
+    availableCount: 1,
+    approved: true,
+    mealsRescued: 39,
+  },
   "sweet-corner-cakes": {
     distanceMeters: 1500,
     availableCount: 0,

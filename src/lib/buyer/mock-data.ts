@@ -18,7 +18,8 @@ export type FoodCategory =
   | "restaurant"
   | "grocery"
   | "tea-shop"
-  | "cake-shop";
+  | "cake-shop"
+  | "other";
 
 export const foodCategories: { slug: FoodCategory; label: string }[] = [
   { slug: "bakery", label: "Bakery" },
@@ -26,6 +27,8 @@ export const foodCategories: { slug: FoodCategory; label: string }[] = [
   { slug: "grocery", label: "Grocery" },
   { slug: "tea-shop", label: "Tea shop" },
   { slug: "cake-shop", label: "Cake shop" },
+  // Catch-all for shops that fit none of the categories above.
+  { slug: "other", label: "Other" },
 ];
 
 export type Shop = {
@@ -71,6 +74,12 @@ export const shops: Record<string, Shop> = {
     name: "Sweet Corner Cakes",
     category: "cake-shop",
     address: "No. 27, Dhammazedi Road, Bahan Township, Yangon",
+  },
+  "ko-zaw-fruit-stall": {
+    id: "ko-zaw-fruit-stall",
+    name: "Ko Zaw Fruit Stall",
+    category: "other",
+    address: "No. 64, Kyun Taw Road, Sanchaung Township, Yangon",
   },
 };
 
@@ -168,6 +177,19 @@ export const foodListings: FoodListing[] = [
     pickupUntil: "9:00 PM",
     updatedLabel: "Updated 12 min ago",
     allergens: ["wheat", "egg", "milk"],
+    soldOutAt: null,
+  },
+  {
+    id: "ripe-banana-bunch",
+    shopId: "ko-zaw-fruit-stall",
+    distanceMeters: 1100,
+    name: "Ripe banana bunch",
+    price: 700,
+    originalPrice: 1500,
+    quantityLeft: 4,
+    pickupUntil: "8:00 PM",
+    updatedLabel: "Updated 9 min ago",
+    allergens: [],
     soldOutAt: null,
   },
   {
