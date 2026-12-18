@@ -1,12 +1,12 @@
 import {
   CircleQuestionMark,
   FileText,
-  LogOut,
   MapPin,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { LogOutButton } from "./log-out-button";
 import { currentBuyer } from "@/lib/buyer/mock-data";
 
 type MenuItem = {
@@ -20,7 +20,12 @@ type MenuItem = {
 const menu: MenuItem[] = [
   { key: "account", label: "Account", icon: UserRound, href: "/profile" },
   { key: "location", label: "Location", icon: MapPin, href: "/profile/location" },
-  { key: "how-it-works", label: "How it works", icon: CircleQuestionMark, href: null },
+  {
+    key: "how-it-works",
+    label: "How it works",
+    icon: CircleQuestionMark,
+    href: "/profile/how-it-works",
+  },
   { key: "terms", label: "Terms & privacy", icon: FileText, href: null },
 ];
 
@@ -85,14 +90,10 @@ export function SettingsSidebar({ active }: { active: MenuItem["key"] }) {
         </ul>
       </nav>
 
-      {/* Wired up with the log-out confirmation screen. */}
-      <button
-        type="button"
+      <LogOutButton
         className={`${itemClasses} mt-auto font-bold text-danger-600 hover:bg-danger-100`}
-      >
-        <LogOut aria-hidden="true" className="size-4.5 text-danger-500" />
-        Log out
-      </button>
+        iconClassName="size-4.5 text-danger-500"
+      />
     </aside>
   );
 }
