@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-/** Pending-approval shop owner home at /seller/shop-owner-home-pending-apporval. */
+/** Pending-approval shop owner home at /seller/shop-owner-home-pending-approval. */
 export default async function ShopOwnerHomePendingApprovalPage() {
   const data = await getShopOwnerHome("pending");
 
