@@ -12,7 +12,7 @@ import Link from "next/link";
 import { LogOutButton } from "@/components/buyer/profile/log-out-button";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
 import { formatKyat } from "@/lib/format";
-import { currentBuyer } from "@/lib/buyer/mock-data";
+import { getBuyerProfile, type BuyerProfile } from "@/lib/buyer/profile";
 
 export const metadata: Metadata = { title: "Profile | Surplus Network" };
 
@@ -31,18 +31,20 @@ const settingsRows: SettingsRow[] = [
   { label: "Terms & privacy", icon: FileText, href: null },
 ];
 
-const stats = [
-  {
-    value: String(currentBuyer.mealsRescuedThisMonth),
-    label: "Meals rescued",
-    accent: true,
-  },
-  {
-    value: formatKyat(currentBuyer.savedThisMonthKyats),
-    label: "Saved this month",
-    accent: false,
-  },
-];
+function statsFor(buyer: BuyerProfile) {
+  return [
+    {
+      value: String(buyer.mealsRescuedThisMonth),
+      label: "Meals rescued",
+      accent: true,
+    },
+    {
+      value: formatKyat(buyer.savedThisMonthKyats),
+      label: "Saved this month",
+      accent: false,
+    },
+  ];
+}
 
 function OwnShopCta() {
   return (
@@ -63,7 +65,9 @@ function OwnShopCta() {
   );
 }
 
-function MobileProfile() {
+function MobileProfile({ buyer }: { buyer: BuyerProfile }) {
+  const stats = statsFor(buyer);
+
   return (
     <div className="flex flex-col gap-4.5 lg:hidden">
       {/* Green header with the buyer's impact, edge to edge under the shared header. */}
@@ -73,12 +77,12 @@ function MobileProfile() {
       >
         <div className="flex items-center gap-3.5">
           <span className="flex size-15 shrink-0 items-center justify-center rounded-full bg-white text-h3 text-brand-700">
-            {currentBuyer.initials}
+            {buyer.initials}
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="truncate text-h3">{currentBuyer.name}</h1>
+            <h1 className="truncate text-h3">{buyer.name}</h1>
             <p className="truncate text-body-sm font-medium opacity-85">
-              {currentBuyer.email}
+              {buyer.email}
             </p>
           </div>
         </div>
@@ -156,7 +160,9 @@ function MobileProfile() {
   );
 }
 
-function DesktopProfile() {
+function DesktopProfile({ buyer }: { buyer: BuyerProfile }) {
+  const stats = statsFor(buyer);
+
   return (
     <div className="hidden lg:flex lg:items-stretch lg:gap-6">
       <SettingsSidebar active="account" />
@@ -194,7 +200,7 @@ function DesktopProfile() {
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="text-caption font-semibold text-ink-600">Email</p>
             <p className="truncate text-body-lg font-bold text-ink-900">
-              {currentBuyer.email}
+              {buyer.email}
             </p>
           </div>
         </div>
@@ -205,11 +211,13 @@ function DesktopProfile() {
   );
 }
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+  const buyer = await getBuyerProfile();
+
   return (
     <>
-      <MobileProfile />
-      <DesktopProfile />
+      <MobileProfile buyer={buyer} />
+      <DesktopProfile buyer={buyer} />
     </>
   );
 }
