@@ -15,7 +15,7 @@ function fieldError(
   return { status: "error", field, message };
 }
 
-/** Validates the form and hands it to the swappable post-food boundary. */
+/** Validates either mode and hands it to the swappable post-food boundary. */
 export async function submitPostFood(
   _previous: PostFoodState,
   formData: FormData,
@@ -40,6 +40,8 @@ export async function submitPostFood(
     if (yourPrice >= normalPrice) {
       return fieldError("yourPrice", "Your price must be lower than the normal price.");
     }
+  } else if (formData.get("safeToEat") !== "yes") {
+    return fieldError("safeToEat", "Confirm the food is safe to eat.");
   }
 
   const quantity = Number(formData.get("quantity"));
@@ -63,13 +65,14 @@ export async function submitPostFood(
     name,
     photoName: photoFile.name,
     quantity,
+    quantityLabel: kind === "free" ? "Loaves available" : "Boxes available",
     pickupTime,
     allergens,
-    ...(kind === "discount" ? { normalPrice, yourPrice } : {}),
+    ...(kind === "discount" ? { normalPrice, yourPrice } : { safeToEat: true }),
     ...(otherAllergens ? { otherAllergens } : {}),
     ...(description ? { description } : {}),
   });
 
   if (!result.ok) return { status: "error", message: result.message };
-  return { status: "submitted", listingId: result.listingId };
+  return { status: "submitted", listingId: result.listingId, kind };
 }

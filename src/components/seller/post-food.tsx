@@ -6,8 +6,8 @@ import { PostFoodForm } from "./post-food-form";
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
-/** Figma "Seller · Post food (discount)": mobile top bar and desktop nav/card. */
-export function PostFoodDiscount({
+/** Figma "Seller · Post food": mobile top bar and desktop nav/card. */
+export function PostFood({
   shopName,
   approvalLabel,
 }: {
@@ -23,7 +23,7 @@ export function PostFoodDiscount({
             aria-label="Close and back to home"
             className={`flex size-9 shrink-0 items-center justify-center rounded-full bg-ink-100 ${focusClasses}`}
           >
-            <Image src="/icons/post-food-discount/x.svg" alt="" width={18} height={18} />
+            <Image src="/icons/post-food/x.svg" alt="" width={18} height={18} />
           </Link>
           <h1 className="text-title font-extrabold text-ink-900">Post extra food</h1>
         </div>
@@ -61,7 +61,7 @@ export function PostFoodDiscount({
               Profile
             </Link>
             <Link
-              href="/seller/post-food-discount"
+              href="/seller/post-food"
               aria-current="page"
               className={`flex items-center gap-1.5 rounded-xl bg-brand-600 py-2.5 pr-4 pl-3.5 text-body-sm font-extrabold text-white hover:bg-brand-700 ${focusClasses}`}
             >
@@ -78,7 +78,7 @@ export function PostFoodDiscount({
             href="/seller/shop-owner-home"
             className={`flex w-fit items-center gap-1.5 text-body-sm font-bold text-ink-600 hover:text-brand-700 ${focusClasses}`}
           >
-            <Image src="/icons/post-food-discount/back.svg" alt="" width={16} height={16} />
+            <Image src="/icons/post-food/back.svg" alt="" width={16} height={16} />
             Back to home
           </Link>
           <h2 className="text-h1 font-extrabold text-ink-900">Post extra food</h2>

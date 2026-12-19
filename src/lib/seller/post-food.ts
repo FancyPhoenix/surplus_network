@@ -1,4 +1,4 @@
-/** Allergen chips from the Figma "Seller · Post food (discount)" form. */
+/** Allergen chips shared by the Figma "Seller · Post food" forms. */
 export const allergenOptions = [
   { slug: "wheat", label: "Wheat" },
   { slug: "egg", label: "Egg" },
@@ -36,18 +36,38 @@ export function isFoodPhoto(file: File): boolean {
 export type PostFoodState = {
   status: "idle" | "submitted" | "error";
   listingId?: string;
-  field?: "photo" | "name" | "normalPrice" | "yourPrice" | "quantity" | "pickupTime" | "allergens";
+  kind?: SellingType;
+  field?:
+    | "photo"
+    | "name"
+    | "normalPrice"
+    | "yourPrice"
+    | "safeToEat"
+    | "quantity"
+    | "pickupTime"
+    | "allergens";
   message?: string;
 };
 
 export const initialPostFoodState: PostFoodState = { status: "idle" };
 
-/** Example values from the design; real listing data will replace them later. */
+/**
+ * Example values from the two Figma "Post food" screens. The toggle swaps the
+ * discount and free examples; real listing data will replace them later.
+ */
 export const postFoodDemo = {
-  name: "Chicken puff pastry box (4 pcs)",
-  normalPrice: "3,500",
-  yourPrice: "1,500",
-  quantity: 4,
+  discount: {
+    name: "Chicken puff pastry box (4 pcs)",
+    normalPrice: "3,500",
+    yourPrice: "1,500",
+    quantity: 4,
+    quantityLabel: "Boxes available",
+  },
+  free: {
+    name: "Day-old bread loaves (3 pcs)",
+    quantity: 3,
+    quantityLabel: "Loaves available",
+  },
   pickupTime: "Today, 8:30 PM",
   allergens: ["wheat", "egg", "milk"] as AllergenSlug[],
   descriptionPlaceholder: "e.g. Baked this morning, still crispy",
@@ -64,7 +84,7 @@ export function formatKs(value: string): string {
   return digits === "" ? "" : Number(digits).toLocaleString("en-US");
 }
 
-/** The live savings pill shown under the two price inputs. */
+/** The live savings pill shown under the two discount price inputs. */
 export function discountSummary(normalPrice: string, yourPrice: string): string | null {
   const normal = parseKs(normalPrice);
   const price = parseKs(yourPrice);
@@ -80,10 +100,12 @@ export type PostFoodInput = {
   name: string;
   photoName: string;
   quantity: number;
+  quantityLabel: string;
   pickupTime: string;
   allergens: AllergenSlug[];
   normalPrice?: number;
   yourPrice?: number;
+  safeToEat?: boolean;
   otherAllergens?: string;
   description?: string;
 };
@@ -91,7 +113,7 @@ export type PostFoodInput = {
 type PostFoodResult = { ok: true; listingId: string } | { ok: false; message: string };
 
 /**
- * Placeholder backend for posting food.
+ * Placeholder backend for posting food in either mode.
  *
  * TODO: upload the photo to object storage and POST the listing to the backend.
  * The server action and UI depend only on this contract, so they need no changes
