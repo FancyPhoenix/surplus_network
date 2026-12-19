@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { SellerListing } from "@/lib/seller/shop-owner-home";
+import type {
+  EndedListing,
+  SellerListing,
+} from "@/lib/seller/shop-owner-home";
+import { EndedListingCard } from "./ended-listing-card";
 import { ListingCard } from "./listing-card";
 
 type Tab = "live" | "ended";
@@ -14,12 +18,16 @@ export function SellerListings({
   listings,
   liveCount,
   endedCount,
+  endedListings = [],
+  initialTab = "live",
 }: {
   listings: SellerListing[];
   liveCount: number;
   endedCount: number;
+  endedListings?: EndedListing[];
+  initialTab?: Tab;
 }) {
-  const [tab, setTab] = useState<Tab>("live");
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   const tabs: { value: Tab; label: string }[] = [
     { value: "live", label: `Live (${liveCount})` },
@@ -54,6 +62,12 @@ export function SellerListings({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
           {listings.map((listing) => (
             <ListingCard key={listing.id} listing={listing} />
+          ))}
+        </div>
+      ) : endedListings.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+          {endedListings.map((listing) => (
+            <EndedListingCard key={listing.id} listing={listing} />
           ))}
         </div>
       ) : (

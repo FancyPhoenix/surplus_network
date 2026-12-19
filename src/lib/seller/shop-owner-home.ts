@@ -28,6 +28,20 @@ export type SellerListing = {
   notice?: ListingNotice;
 };
 
+/** A listing that is sold out or whose pick-up window has ended. */
+export type EndedListing = {
+  id: string;
+  name: string;
+  kind: ListingKind;
+  kindLabel: string;
+  priceLabel?: string;
+  originalPriceLabel?: string;
+  statusLabel: "Sold out" | "Time ended";
+  pickupUntil: string;
+  closedLabel: string;
+  actionLabel: string;
+};
+
 export type PendingApproval = {
   bannerTitle: string;
   bannerDetail: string;
@@ -68,6 +82,7 @@ export type ShopOwnerHome = {
   };
   attentionListing?: SellerListing;
   liveListings: SellerListing[];
+  endedListings: EndedListing[];
   endedCount: number;
   pending?: PendingApproval;
 };
@@ -112,6 +127,7 @@ export async function getShopOwnerHome(
         disabled: true,
       },
       liveListings: [],
+      endedListings: [],
       endedCount: 0,
       pending: pendingApproval,
     };
@@ -198,6 +214,43 @@ export async function getShopOwnerHome(
         quantity: 9,
         pickupUntil: "Pick up until 9:00 PM",
         updatedLabel: "Updated 18 min ago",
+      },
+    ],
+    endedListings: [
+      {
+        id: "chicken-puff-pastry-box-ended",
+        name: "Chicken puff pastry box",
+        kind: "discount",
+        kindLabel: "Discount",
+        priceLabel: "1,500 Ks",
+        originalPriceLabel: "3,500 Ks",
+        statusLabel: "Sold out",
+        pickupUntil: "Pick up until 8:30 PM",
+        closedLabel: "Sold out at 7:12 PM",
+        actionLabel: "Post again",
+      },
+      {
+        id: "day-old-bread-loaves-ended",
+        name: "Day-old bread loaves",
+        kind: "free",
+        kindLabel: "Free",
+        priceLabel: "Giving away",
+        statusLabel: "Time ended",
+        pickupUntil: "Pick up until 7:30 PM",
+        closedLabel: "Ended at 7:30 PM · 1 not collected",
+        actionLabel: "Post again",
+      },
+      {
+        id: "butter-cake-slices-ended",
+        name: "Butter cake slices",
+        kind: "discount",
+        kindLabel: "Discount",
+        priceLabel: "900 Ks",
+        originalPriceLabel: "2,000 Ks",
+        statusLabel: "Sold out",
+        pickupUntil: "Pick up until 9:00 PM",
+        closedLabel: "Sold out at 6:05 PM",
+        actionLabel: "Post again",
       },
     ],
     endedCount: 5,

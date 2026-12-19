@@ -199,7 +199,13 @@ function PendingBody({ data }: { data: ShopOwnerHome }) {
 }
 
 /** The signed-in shop owner's home screen. */
-export function ShopOwnerHomeScreen({ data }: { data: ShopOwnerHome }) {
+export function ShopOwnerHomeScreen({
+  data,
+  initialListingTab = "live",
+}: {
+  data: ShopOwnerHome;
+  initialListingTab?: "live" | "ended";
+}) {
   const approved = data.approvalStatus === "approved";
 
   return (
@@ -277,6 +283,8 @@ export function ShopOwnerHomeScreen({ data }: { data: ShopOwnerHome }) {
               listings={data.liveListings}
               liveCount={data.stats.livePosts}
               endedCount={data.endedCount}
+              endedListings={data.endedListings}
+              initialTab={initialListingTab}
             />
           </>
         ) : (
