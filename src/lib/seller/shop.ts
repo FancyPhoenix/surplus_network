@@ -12,16 +12,31 @@ export const shopTypes = [
 export type ShopTypeSlug = (typeof shopTypes)[number]["slug"];
 
 /** Photo constraints shared by the file input and the server action. */
-export const SHOP_PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
+const SHOP_PHOTO_MIME_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+] as const;
+const SHOP_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jpe", ".png", ".webp"] as const;
+
+export const SHOP_PHOTO_ACCEPT = [
+  ...SHOP_PHOTO_MIME_TYPES,
+  ...SHOP_PHOTO_EXTENSIONS,
+].join(",");
 export const SHOP_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-const SHOP_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+const shopPhotoMimeTypes: ReadonlySet<string> = new Set(SHOP_PHOTO_MIME_TYPES);
+const shopPhotoExtensions: readonly string[] = SHOP_PHOTO_EXTENSIONS;
 
 export function isShopPhoto(file: File): boolean {
-  return (
-    file.size > 0 &&
-    file.size <= SHOP_PHOTO_MAX_BYTES &&
-    SHOP_PHOTO_TYPES.has(file.type)
-  );
+  if (file.size === 0 || file.size > SHOP_PHOTO_MAX_BYTES) return false;
+
+  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
+  if (shopPhotoMimeTypes.has(file.type.toLowerCase())) return true;
+
+  // Some browsers leave type empty; allow the extension only in that case.
+  return file.type === "" && shopPhotoExtensions.includes(extension);
 }
 
 export function isShopType(value: unknown): value is ShopTypeSlug {

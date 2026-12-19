@@ -37,7 +37,7 @@ export async function submitShopRegistration(
   if (!isShopPhoto(photoFile)) {
     return fieldError(
       "shopPhoto",
-      "Use a JPG, PNG or WebP photo under 4 MB.",
+      "Use a JPEG/JPG, PNG or WebP photo under 4 MB.",
     );
   }
   if (!phone || !PHONE_PATTERN.test(phone)) {
