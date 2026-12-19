@@ -19,21 +19,21 @@ export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
     return (
       <nav
         aria-label="Review navigation"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-ink-200 bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="admin-mobile-navigation border-b border-ink-200 bg-white px-4 lg:hidden"
       >
-        <ul className="mx-auto grid max-w-sm grid-cols-2">
+        <ul className="mx-auto flex max-w-[640px]">
           {links.map(({ href, label, icon: Icon, count }) => {
             const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
 
             return (
-              <li key={href}>
+              <li key={href} className="flex-1">
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-badge px-1 text-caption font-bold text-ink-600 aria-[current=page]:text-brand-700"
+                  className="flex min-h-12 items-center justify-center gap-2 border-b-2 border-transparent px-2 text-caption font-bold text-ink-600 aria-[current=page]:border-brand-600 aria-[current=page]:text-brand-700"
                 >
-                  <Icon aria-hidden="true" size={20} strokeWidth={2} />
-                  <span className="flex items-center gap-1">
+                  <Icon aria-hidden="true" size={18} strokeWidth={2} />
+                  <span className="flex items-center gap-1 whitespace-nowrap">
                     {label}
                     <span className="rounded-full bg-ink-100 px-1.5 text-micro text-ink-600">
                       {count}

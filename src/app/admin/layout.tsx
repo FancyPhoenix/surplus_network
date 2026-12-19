@@ -4,8 +4,11 @@ import { AdminNavigation } from "@/components/admin/admin-navigation";
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <div className="min-h-screen bg-ink-100">
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink-900 px-4 text-white lg:px-8">
+    <div id="admin-shell" className="min-h-screen bg-ink-100">
+      <header
+        data-admin-header
+        className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink-900 px-4 text-white lg:px-8"
+      >
         <div className="flex items-center gap-3">
           <Image src="/surplus-logo.svg" alt="" width={34} height={34} />
           <span className="text-body-lg font-extrabold tracking-tight">
@@ -25,17 +28,17 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         </button>
       </header>
 
+      <AdminNavigation mobile />
+
       <aside className="fixed bottom-0 left-0 top-16 z-20 hidden w-[220px] border-r border-ink-200 bg-white lg:block">
         <AdminNavigation />
       </aside>
 
-      <main className="px-4 py-5 pb-24 lg:ml-[220px] lg:min-h-[calc(100vh-4rem)] lg:px-6 lg:py-6 lg:pb-8">
+      <main className="px-4 py-5 lg:ml-[220px] lg:min-h-[calc(100vh-4rem)] lg:px-6 lg:py-6 lg:pb-8">
         <div className="mx-auto w-full md:max-w-[640px] lg:mx-0 lg:max-w-none">
           {children}
         </div>
       </main>
-
-      <AdminNavigation mobile />
     </div>
   );
 }

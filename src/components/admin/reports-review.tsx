@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  ArrowLeft,
   ArrowUpRight,
   ChevronRight,
   Flag,
@@ -16,13 +17,15 @@ type Report = {
   submitted: string;
   count: number;
   hidden: boolean;
+  resolved: boolean;
+  removed: boolean;
   summary: string;
   price: string;
   previousPrice?: string;
-  reports: { reason: string; note: string }[];
+  reports: { reason: string; note: string; reportedAt: string }[];
 };
 
-const reports: Report[] = [
+const initialReports: Report[] = [
   {
     id: "fried-noodle-box",
     listing: "Fried noodle box",
@@ -30,6 +33,8 @@ const reports: Report[] = [
     submitted: "25 min ago",
     count: 3,
     hidden: true,
+    resolved: false,
+    removed: false,
     summary: "Wrong price ×2 · Unsafe food ×1",
     price: "1,000 Ks",
     previousPrice: "2,200 Ks",
@@ -37,14 +42,17 @@ const reports: Report[] = [
       {
         reason: "Wrong price, or the discount wasn’t real",
         note: "They charged 2,000 Ks, not 1,000.",
+        reportedAt: "25 min ago",
       },
       {
         reason: "Wrong price, or the discount wasn’t real",
         note: "The listed price did not match the price at the shop.",
+        reportedAt: "1 h ago",
       },
       {
         reason: "Unsafe or spoiled food",
         note: "The noodles smelled sour.",
+        reportedAt: "2 h ago",
       },
     ],
   },
@@ -55,16 +63,20 @@ const reports: Report[] = [
     submitted: "1 h ago",
     count: 2,
     hidden: false,
+    resolved: false,
+    removed: false,
     summary: "Food wasn’t there ×2",
     price: "2,500 Ks",
     reports: [
       {
         reason: "The food wasn’t available",
         note: "I arrived for pickup, but the item was no longer available.",
+        reportedAt: "1 h ago",
       },
       {
         reason: "The food wasn’t available",
         note: "The shop said this item had already been collected.",
+        reportedAt: "1 h ago",
       },
     ],
   },
@@ -74,38 +86,70 @@ type Filter = "hidden" | "open" | "resolved";
 
 export function ReportsReview() {
   const [filter, setFilter] = useState<Filter>("hidden");
-  const [selectedId, setSelectedId] = useState(reports[0].id);
+  const [reports, setReports] = useState(initialReports);
+  const [selectedId, setSelectedId] = useState(initialReports[0].id);
+  const [mobileDetail, setMobileDetail] = useState(false);
+
+  const openCount = reports.filter((report) => !report.resolved).length;
+  const hiddenCount = reports.filter(
+    (report) => report.hidden && !report.resolved,
+  ).length;
 
   const visibleReports =
     filter === "hidden"
-      ? reports.filter((report) => report.hidden)
+      ? reports.filter((report) => report.hidden && !report.resolved)
       : filter === "open"
-        ? reports
-        : [];
+        ? reports.filter((report) => !report.resolved)
+        : reports.filter((report) => report.resolved);
   const selected = reports.find((report) => report.id === selectedId);
 
   function chooseFilter(nextFilter: Filter) {
     setFilter(nextFilter);
+    setMobileDetail(false);
     const nextReports =
       nextFilter === "hidden"
-        ? reports.filter((report) => report.hidden)
+        ? reports.filter((report) => report.hidden && !report.resolved)
         : nextFilter === "open"
-          ? reports
-          : [];
+          ? reports.filter((report) => !report.resolved)
+          : reports.filter((report) => report.resolved);
     if (!nextReports.some((report) => report.id === selectedId)) {
       setSelectedId(nextReports[0]?.id ?? "");
     }
   }
 
+  function resolveListing(action: "restore" | "hide" | "remove") {
+    if (!selected || selected.resolved) return;
+    setReports((current) =>
+      current.map((report) =>
+        report.id === selected.id
+          ? {
+              ...report,
+              hidden: action === "hide" || action === "remove",
+              removed: action === "remove",
+              resolved: true,
+            }
+          : report,
+      ),
+    );
+    setFilter("resolved");
+    setMobileDetail(false);
+  }
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] lg:gap-7">
-      <section aria-labelledby="reports-title">
+    <div
+      data-mobile-report-detail={mobileDetail ? "true" : undefined}
+      className="grid gap-5 lg:grid-cols-[minmax(300px,340px)_minmax(0,1fr)] lg:gap-7"
+    >
+      <section
+        aria-labelledby="reports-title"
+        className={mobileDetail ? "hidden lg:block" : ""}
+      >
         <div className="mb-4">
           <h1 id="reports-title" className="text-title">
             Reports
           </h1>
           <p className="mt-1 text-caption text-ink-600">
-            2 open · newest first
+            {openCount} open · newest first
           </p>
         </div>
 
@@ -116,12 +160,12 @@ export function ReportsReview() {
         >
           <FilterTab
             active={filter === "hidden"}
-            label="Hidden (1)"
+            label={`Hidden (${hiddenCount})`}
             onClick={() => chooseFilter("hidden")}
           />
           <FilterTab
             active={filter === "open"}
-            label="All open (2)"
+            label={`All open (${openCount})`}
             onClick={() => chooseFilter("open")}
           />
           <FilterTab
@@ -137,7 +181,10 @@ export function ReportsReview() {
               <button
                 type="button"
                 aria-pressed={selectedId === report.id}
-                onClick={() => setSelectedId(report.id)}
+                onClick={() => {
+                  setSelectedId(report.id);
+                  setMobileDetail(true);
+                }}
                 className={`w-full rounded-card border bg-white p-3 text-left shadow-card transition-colors hover:border-brand-500 aria-pressed:border-2 ${
                   report.hidden
                     ? "border-danger-500 aria-pressed:border-danger-500"
@@ -157,14 +204,18 @@ export function ReportsReview() {
                     </span>
                     <span
                       className={`mt-1 inline-block rounded-full px-2 py-0.5 text-micro font-bold ${
-                        report.hidden
-                          ? "bg-danger-100 text-danger-600"
-                          : "bg-warn-100 text-warn-700"
+                        report.resolved
+                          ? "bg-brand-100 text-brand-700"
+                          : report.hidden
+                            ? "bg-danger-100 text-danger-600"
+                            : "bg-warn-100 text-warn-700"
                       }`}
                     >
-                      {report.hidden
-                        ? `Hidden · ${report.count} reports`
-                        : `${report.count} reports · still visible`}
+                      {report.resolved
+                        ? `${report.removed ? "Removed" : report.hidden ? "Hidden" : "Restored"} · resolved`
+                        : report.hidden
+                          ? `Hidden · ${report.count} reports`
+                          : `${report.count} reports · still visible`}
                     </span>
                     <span className="mt-1 block truncate text-caption text-ink-600">
                       {report.summary}
@@ -181,31 +232,87 @@ export function ReportsReview() {
           ))}
         </ul>
 
-        {filter !== "resolved" && (
+        {filter === "resolved" && visibleReports.length === 0 && (
+          <p className="rounded-card border border-ink-200 bg-white p-4 text-caption text-ink-600">
+            No resolved reports in this demo.
+          </p>
+        )}
+
+        {filter !== "resolved" && visibleReports.length > 0 && (
           <p className="mt-3 text-caption leading-5 text-ink-600">
             Items are hidden automatically after 3 reports from different
             buyers. Below 3, they stay visible while you check.
           </p>
         )}
-
-        {filter === "resolved" && (
-          <p className="rounded-card border border-ink-200 bg-white p-4 text-caption text-ink-600">
-            No resolved reports in this demo.
-          </p>
-        )}
       </section>
 
-      {selected && filter !== "resolved" ? (
-        <section aria-labelledby="selected-report-title" className="min-w-0">
-          <div className="mb-4">
-            <h2 id="selected-report-title" className="text-h3">
-              {selected.listing}
-            </h2>
-            <p className="mt-1 text-caption text-ink-600">
-              {selected.shop} · reported {selected.count} times ·{" "}
-              {selected.hidden ? `hidden ${selected.submitted}` : selected.submitted}
-            </p>
+      {selected ? (
+        <section
+          aria-labelledby="selected-report-title"
+          className={`min-w-0 ${mobileDetail ? "pb-24 lg:pb-0" : "hidden lg:block"}`}
+        >
+          <div className="-mx-4 -mt-5 mb-4 flex min-h-14 items-center gap-3 bg-ink-900 px-4 text-white lg:hidden">
+            <button
+              type="button"
+              aria-label="Back to reports"
+              onClick={() => setMobileDetail(false)}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10"
+            >
+              <ArrowLeft aria-hidden="true" size={18} />
+            </button>
+            <span className="text-body font-bold">Review report</span>
+            <span className="rounded-full bg-warn-100 px-2.5 py-1 text-micro font-bold text-warn-700">
+              Admin
+            </span>
           </div>
+
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="selected-report-title" className="text-h3">
+                {selected.listing}
+              </h2>
+              <p className="mt-1 text-caption text-ink-600">
+                {selected.shop} · reported {selected.count} times ·{" "}
+                {selected.hidden
+                  ? `hidden ${selected.submitted}`
+                  : selected.submitted}
+              </p>
+            </div>
+            {!selected.resolved && (
+              <div className="hidden gap-2 lg:flex">
+                <button
+                  type="button"
+                  onClick={() =>
+                    resolveListing(selected.hidden ? "restore" : "hide")
+                  }
+                  className="inline-flex h-10 w-32 items-center justify-center rounded-btn border border-ink-200 bg-white px-4 text-body-sm font-bold hover:bg-ink-100"
+                >
+                  {selected.hidden ? "Restore listing" : "Hide listing"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => resolveListing("remove")}
+                  className="inline-flex h-10 w-32 items-center justify-center rounded-btn bg-danger-500 px-4 text-body-sm font-bold text-white hover:bg-danger-600"
+                >
+                  Remove listing
+                </button>
+              </div>
+            )}
+          </div>
+
+          {selected.resolved && (
+            <p
+              role="status"
+              className="mb-3 rounded-card bg-brand-100 p-3 text-caption font-bold text-brand-700"
+            >
+              {selected.removed
+                ? "Listing removed"
+                : selected.hidden
+                  ? "Listing hidden"
+                  : "Listing restored"}{" "}
+              · report resolved (demo only)
+            </p>
+          )}
 
           <article className="rounded-card border border-ink-200 bg-white p-4 shadow-card">
             <div className="flex gap-3">
@@ -218,9 +325,14 @@ export function ReportsReview() {
                   {selected.shop} · {selected.price}
                   {selected.previousPrice && ` (was ${selected.previousPrice})`}
                 </p>
-                {selected.hidden && (
+                {selected.hidden && !selected.removed && (
                   <span className="mt-2 inline-flex rounded-full bg-danger-100 px-2 py-0.5 text-micro font-bold text-danger-600">
                     Hidden from buyers
+                  </span>
+                )}
+                {selected.removed && (
+                  <span className="mt-2 inline-flex rounded-full bg-danger-100 px-2 py-0.5 text-micro font-bold text-danger-600">
+                    Listing removed
                   </span>
                 )}
               </div>
@@ -239,14 +351,19 @@ export function ReportsReview() {
                 key={`${selected.id}-${index}`}
                 className="rounded-card border border-ink-200 bg-white p-3"
               >
-                <p className="flex items-start gap-2 text-body-sm font-bold">
-                  <Flag
-                    aria-hidden="true"
-                    size={15}
-                    className="mt-0.5 shrink-0 text-danger-500"
-                  />
-                  {report.reason}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="flex items-start gap-2 text-body-sm font-bold">
+                    <Flag
+                      aria-hidden="true"
+                      size={15}
+                      className="mt-0.5 shrink-0 text-danger-500"
+                    />
+                    {report.reason}
+                  </p>
+                  <span className="shrink-0 text-micro text-ink-600">
+                    {report.reportedAt}
+                  </span>
+                </div>
                 <p className="mt-1 pl-6 text-caption text-ink-600">
                   “{report.note}”
                 </p>
@@ -254,14 +371,35 @@ export function ReportsReview() {
             ))}
           </ul>
 
-          <div className="mt-3 flex items-center gap-2 rounded-full bg-ink-100 px-3 py-2 text-caption text-ink-600">
+          <div className="mt-3 hidden items-center gap-2 rounded-full bg-ink-100 px-3 py-2 text-caption text-ink-600 lg:flex">
             <Store aria-hidden="true" size={14} />
             {selected.shop} · approved shop · 0 earlier removals
           </div>
+
+          {!selected.resolved && (
+            <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-ink-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+              <button
+                type="button"
+                onClick={() =>
+                  resolveListing(selected.hidden ? "restore" : "hide")
+                }
+                className="inline-flex min-h-12 w-full min-w-0 items-center justify-center rounded-btn border border-ink-200 bg-white px-3 text-body-sm font-bold hover:bg-ink-100"
+              >
+                {selected.hidden ? "Restore listing" : "Hide listing"}
+              </button>
+              <button
+                type="button"
+                onClick={() => resolveListing("remove")}
+                className="inline-flex min-h-12 w-full min-w-0 items-center justify-center rounded-btn bg-danger-500 px-3 text-body-sm font-bold text-white hover:bg-danger-600"
+              >
+                Remove listing
+              </button>
+            </div>
+          )}
         </section>
       ) : (
         <div className="hidden min-h-80 items-center justify-center rounded-card border border-ink-200 bg-white text-center text-caption text-ink-600 lg:flex">
-          Select an open report to review its details.
+          Select a report to review its details.
         </div>
       )}
     </div>
