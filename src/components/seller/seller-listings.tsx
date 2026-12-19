@@ -42,9 +42,11 @@ export function SellerListings({
           return (
             <button
               key={value}
+              id={`seller-listing-tab-${value}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`seller-listing-panel-${value}`}
               onClick={() => setTab(value)}
               className={`-mb-px border-b-3 px-0.5 pt-1 pb-2.5 text-body-sm ${
                 active
@@ -59,19 +61,34 @@ export function SellerListings({
       </div>
 
       {tab === "live" ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+        <div
+          id="seller-listing-panel-live"
+          role="tabpanel"
+          aria-labelledby="seller-listing-tab-live"
+          className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6"
+        >
           {listings.map((listing) => (
             <ListingCard key={listing.id} listing={listing} />
           ))}
         </div>
       ) : endedListings.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+        <div
+          id="seller-listing-panel-ended"
+          role="tabpanel"
+          aria-labelledby="seller-listing-tab-ended"
+          className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6"
+        >
           {endedListings.map((listing) => (
             <EndedListingCard key={listing.id} listing={listing} />
           ))}
         </div>
       ) : (
-        <div className="rounded-card border border-ink-200 bg-white p-8 text-center">
+        <div
+          id="seller-listing-panel-ended"
+          role="tabpanel"
+          aria-labelledby="seller-listing-tab-ended"
+          className="rounded-card border border-ink-200 bg-white p-8 text-center"
+        >
           <p className="text-body-lg font-bold text-ink-900">
             No sold out or ended posts
           </p>
