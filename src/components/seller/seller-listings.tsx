@@ -1,0 +1,71 @@
+"use client";
+
+import { useState } from "react";
+import type { SellerListing } from "@/lib/seller/shop-owner-home";
+import { ListingCard } from "./listing-card";
+
+type Tab = "live" | "ended";
+
+const focusClasses =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
+
+/** Live / ended tabs and the two-column desktop listing grid. */
+export function SellerListings({
+  listings,
+  liveCount,
+  endedCount,
+}: {
+  listings: SellerListing[];
+  liveCount: number;
+  endedCount: number;
+}) {
+  const [tab, setTab] = useState<Tab>("live");
+
+  const tabs: { value: Tab; label: string }[] = [
+    { value: "live", label: `Live (${liveCount})` },
+    { value: "ended", label: `Sold out / Ended (${endedCount})` },
+  ];
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div role="tablist" aria-label="Listing status" className="flex gap-5 border-b border-ink-200">
+        {tabs.map(({ value, label }) => {
+          const active = tab === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(value)}
+              className={`-mb-px border-b-3 px-0.5 pt-1 pb-2.5 text-body-sm ${
+                active
+                  ? "border-brand-600 font-extrabold text-brand-700"
+                  : "border-transparent font-semibold text-ink-400 hover:text-ink-600"
+              } ${focusClasses}`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "live" ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+          {listings.map((listing) => (
+            <ListingCard key={listing.id} listing={listing} />
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-card border border-ink-200 bg-white p-8 text-center">
+          <p className="text-body-lg font-bold text-ink-900">
+            No sold out or ended posts
+          </p>
+          <p className="mt-1 text-body-sm font-medium text-ink-600">
+            Posts you mark as sold out will appear here.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
