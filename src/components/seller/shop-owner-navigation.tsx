@@ -15,6 +15,10 @@ const focusClasses =
 /** Mobile bottom tabs and desktop top navigation for seller screens. */
 export function SellerNavigation() {
   const pathname = usePathname();
+  const isActive = (href: string) =>
+    href === "/seller/shop-owner-home"
+      ? pathname.startsWith(href)
+      : pathname === href;
 
   return (
     <>
@@ -24,7 +28,7 @@ export function SellerNavigation() {
       >
         <ul className="flex">
           {links.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href;
+            const active = isActive(href);
             return (
               <li key={href} className="flex-1">
                 <Link
@@ -43,7 +47,7 @@ export function SellerNavigation() {
 
       <nav aria-label="Seller navigation" className="hidden items-center gap-2 lg:flex">
         {links.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
+          const active = isActive(href);
           return (
             <Link
               key={href}
