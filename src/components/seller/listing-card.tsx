@@ -2,11 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import {
-  changeListingQuantity,
-  markSoldOut,
-} from "@/app/(seller)/seller/shop-owner-home/actions";
+import { changeListingQuantity } from "@/app/(seller)/seller/shop-owner-home/actions";
 import type { SellerListing } from "@/lib/seller/shop-owner-home";
 
 const focusClasses =
@@ -28,9 +26,10 @@ export function ListingCard({
   className?: string;
 }) {
   const [quantity, setQuantity] = useState(listing.quantity);
-  const [soldOut, setSoldOut] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const searchParams = useSearchParams();
+  const soldOut = searchParams.get("sold-out") === listing.id;
 
   function changeQuantity(delta: number) {
     const next = Math.min(99, Math.max(0, quantity + delta));
@@ -43,19 +42,6 @@ export function ListingCard({
         setQuantity(quantity);
         setMessage(result.message);
       }
-    });
-  }
-
-  function mark() {
-    if (pending || soldOut) return;
-
-    startTransition(async () => {
-      const result = await markSoldOut(listing.id);
-      if (!result.ok) {
-        setMessage(result.message);
-        return;
-      }
-      setSoldOut(true);
     });
   }
 
@@ -215,14 +201,18 @@ export function ListingCard({
             />
             Edit
           </Link>
-          <button
-            type="button"
-            onClick={mark}
-            disabled={pending || soldOut}
-            className={`rounded-[10px] bg-danger-100 px-3 py-1.75 text-caption font-bold text-danger-500 hover:bg-danger-500 hover:text-white disabled:opacity-50 ${focusClasses}`}
-          >
-            {soldOut ? "Marked sold out" : "Mark sold out"}
-          </button>
+          {soldOut ? (
+            <span className="rounded-[10px] bg-ink-100 px-3 py-1.75 text-caption font-bold text-ink-400">
+              Marked sold out
+            </span>
+          ) : (
+            <Link
+              href={`/seller/mark-sold-out/${encodeURIComponent(listing.id)}`}
+              className={`rounded-[10px] bg-danger-100 px-3 py-1.75 text-caption font-bold text-danger-500 hover:bg-danger-500 hover:text-white ${focusClasses}`}
+            >
+              Mark sold out
+            </Link>
+          )}
         </div>
       </div>
 
