@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { submitShopDetails } from "@/app/(seller)/seller/profile/edit-shop-details/actions";
 import {
   initialEditShopDetailsState,
@@ -46,6 +46,13 @@ export function SellerEditShopDetailsForm() {
   const [address, setAddress] = useState(editShopDetailsDemo.address);
   const [phone, setPhone] = useState(editShopDetailsDemo.phone);
   const [photoName, setPhotoName] = useState("");
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
 
   const error = state.status === "error" ? state : null;
   const errorFor = (field: NonNullable<typeof error>["field"]) =>
@@ -142,32 +149,52 @@ export function SellerEditShopDetailsForm() {
         <p className="text-body-sm font-bold text-ink-900">Shop photo</p>
         <label
           htmlFor="shop-photo"
-          className={`relative flex cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-btn bg-brand-100 p-4 ${
-            errorFor("shopPhoto") ? "ring-2 ring-danger-500" : ""
-          } focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`}
-          style={{ minHeight: 150 }}
+          className={`relative flex min-h-[150px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-btn bg-brand-100 ${
+            photoPreviewUrl ? "p-0" : "gap-3 p-4"
+          } ${errorFor("shopPhoto") ? "ring-2 ring-danger-500" : ""} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`}
         >
           <input
             id="shop-photo"
             name="shopPhoto"
             type="file"
             accept={SHOP_PHOTO_ACCEPT}
-            onChange={(event) => setPhotoName(event.target.files?.[0]?.name ?? "")}
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              setPhotoName(file?.name ?? "");
+              setPhotoPreviewUrl((current) => {
+                if (current) URL.revokeObjectURL(current);
+                return file ? URL.createObjectURL(file) : null;
+              });
+            }}
             aria-invalid={Boolean(errorFor("shopPhoto")) || undefined}
             aria-describedby={errorFor("shopPhoto") ? "shop-photo-error" : undefined}
-            className="sr-only"
+            className="absolute inset-0 z-20 size-full cursor-pointer opacity-0"
           />
-          <Image src="/icons/edit-shop-details/image.svg" alt="" width={36} height={36} />
-          <span className="max-w-full truncate px-4 text-caption font-semibold text-ink-600">
-            {photoName || "Current shop photo"}
-          </span>
-          <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-micro font-bold text-ink-900 shadow-sm">
+          {photoPreviewUrl ? (
+            <Image
+              src={photoPreviewUrl}
+              alt="Selected shop photo preview"
+              fill
+              unoptimized
+              className="object-cover"
+            />
+          ) : (
+            <>
+              <Image src="/icons/edit-shop-details/image.svg" alt="" width={36} height={36} />
+              <span className="max-w-full truncate px-4 text-caption font-semibold text-ink-600">
+                Current shop photo
+              </span>
+            </>
+          )}
+          <span className="absolute right-3 bottom-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-micro font-bold text-ink-900 shadow-sm">
             <Image src="/icons/edit-shop-details/camera.svg" alt="" width={14} height={14} />
             Change photo
           </span>
         </label>
         <p className="text-micro font-medium text-ink-400">
-          Buyers see it on your shop page. Our team uses it to check your shop is real.
+          {photoName
+            ? `Selected: ${photoName}. Buyers see it on your shop page. Our team uses it to check your shop is real.`
+            : "Buyers see it on your shop page. Our team uses it to check your shop is real."}
         </p>
         {errorFor("shopPhoto") && <FieldError id="shop-photo-error">{errorFor("shopPhoto")}</FieldError>}
       </div>
