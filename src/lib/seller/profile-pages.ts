@@ -1,0 +1,70 @@
+import { getSellerProfile, type SellerProfile } from "./profile";
+
+export type SellerShopLocation = {
+  shopName: string;
+  approvalLabel: string;
+  saved: boolean;
+  setOnLabel: string;
+  buttonLabel: string;
+  note: string;
+};
+
+export type SellerTermsSection = {
+  title: string;
+  body: string;
+};
+
+export type SellerTerms = {
+  shopName: string;
+  approvalLabel: string;
+  lastUpdatedLabel: string;
+  sections: SellerTermsSection[];
+  note: string;
+};
+
+export type SellerProfilePageData = SellerProfile;
+
+/**
+ * Example data for seller profile subpages.
+ *
+ * TODO: replace with real shop location and legal-content sources.
+ */
+export async function getSellerShopLocation(): Promise<SellerShopLocation> {
+  const profile = await getSellerProfile();
+  return {
+    shopName: profile.shopName,
+    approvalLabel: profile.approvalLabel.replace(" shop", ""),
+    saved: true,
+    setOnLabel: "Set on 12 Dec 2026 from inside your shop",
+    buttonLabel: "I’m at my shop — update location",
+    note: "Only update this while at your shop. Buyers use it for distance and Google Maps directions.",
+  };
+}
+
+export async function getSellerTerms(): Promise<SellerTerms> {
+  const profile = await getSellerProfile();
+  return {
+    shopName: profile.shopName,
+    approvalLabel: profile.approvalLabel.replace(" shop", ""),
+    lastUpdatedLabel: "Last updated: [date]",
+    sections: [
+      {
+        title: "Using the app",
+        body: "Shops post food; buyers collect and pay at the shop. We don’t sell food or take payments.",
+      },
+      {
+        title: "Food safety",
+        body: "Shops are responsible for the food they post, including allergen notes and the safety of free food.",
+      },
+      {
+        title: "Your data",
+        body: "We store your email and use your location only to sort food by distance.",
+      },
+      {
+        title: "Reports",
+        body: "False or abusive reports may lead to your account being limited.",
+      },
+    ],
+    note: "Placeholder text — replace with your real terms and privacy policy before launch.",
+  };
+}

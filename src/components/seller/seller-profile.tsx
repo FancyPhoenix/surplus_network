@@ -27,7 +27,7 @@ type Row = {
 
 const shopRows = (shopPreviewHref: string): Row[] => [
   { label: "Edit shop details", icon: Pencil, href: null },
-  { label: "Shop location", icon: MapPin, href: null },
+  { label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
   { label: "See my shop as buyers do", icon: Eye, href: shopPreviewHref, external: true },
 ];
 
@@ -109,13 +109,16 @@ function MobileSellerProfile({ profile }: { profile: SellerProfile }) {
                 </div>
               </li>
               <li>
-                <div className="flex items-center gap-3 px-4 py-3.5">
+                <Link
+                  href="/seller/profile/terms-privacy"
+                  className={`flex items-center gap-3 px-4 py-3.5 hover:bg-ink-100 ${focusClasses} focus-visible:-outline-offset-2`}
+                >
                   <span className="flex size-8.5 shrink-0 items-center justify-center rounded-[10px] bg-brand-100 text-brand-600">
                     <FileText aria-hidden="true" className="size-4.25" />
                   </span>
                   <span className="min-w-0 flex-1 text-body font-semibold text-ink-900">Terms & privacy</span>
                   <ChevronRight aria-hidden="true" className="size-4 text-ink-400" />
-                </div>
+                </Link>
               </li>
             </ul>
           </div>
@@ -135,9 +138,9 @@ function MobileSellerProfile({ profile }: { profile: SellerProfile }) {
 const desktopMenu = (shopPreviewHref: string) => [
   { label: "Shop overview", icon: Store, active: true, href: "/seller/profile" as const },
   { label: "Edit shop details", icon: Pencil, active: false, href: null },
-  { label: "Shop location", icon: MapPin, active: false, href: null },
+  { label: "Shop location", icon: MapPin, active: false, href: "/seller/profile/shop-location" as const },
   { label: "Preview as buyer", icon: Eye, active: false, href: shopPreviewHref, external: true },
-  { label: "Terms & privacy", icon: FileText, active: false, href: null },
+  { label: "Terms & privacy", icon: FileText, active: false, href: "/seller/profile/terms-privacy" as const },
 ];
 
 /** Figma "Seller · Profile — Desktop". */
@@ -166,7 +169,7 @@ function DesktopSellerProfile({ profile }: { profile: SellerProfile }) {
         </div>
       </header>
 
-      <div className="flex flex-1 gap-6 px-30 py-8">
+      <div className="flex flex-1 gap-6 px-[120px] py-8">
         <aside className="flex w-70 shrink-0 flex-col gap-1 self-start rounded-[20px] border border-ink-200 bg-white px-3 pt-5 pb-4">
           <div className="flex items-center gap-3 px-2 pb-4">
             <span className="flex size-12 items-center justify-center rounded-[14px] bg-brand-700">

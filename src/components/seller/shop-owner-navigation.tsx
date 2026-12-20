@@ -16,7 +16,7 @@ const focusClasses =
 export function SellerNavigation() {
   const pathname = usePathname();
   const isActive = (href: string) =>
-    href === "/seller/shop-owner-home"
+    href === "/seller/shop-owner-home" || href === "/seller/profile"
       ? pathname.startsWith(href)
       : pathname === href;
 
