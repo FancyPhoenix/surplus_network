@@ -26,7 +26,7 @@ type Row = {
 };
 
 const shopRows = (shopPreviewHref: string): Row[] => [
-  { label: "Edit shop details", icon: Pencil, href: null },
+  { label: "Edit shop details", icon: Pencil, href: "/seller/profile/edit-shop-details" },
   { label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
   { label: "See my shop as buyers do", icon: Eye, href: shopPreviewHref, external: true },
 ];
@@ -137,7 +137,7 @@ function MobileSellerProfile({ profile }: { profile: SellerProfile }) {
 
 const desktopMenu = (shopPreviewHref: string) => [
   { label: "Shop overview", icon: Store, active: true, href: "/seller/profile" as const },
-  { label: "Edit shop details", icon: Pencil, active: false, href: null },
+  { label: "Edit shop details", icon: Pencil, active: false, href: "/seller/profile/edit-shop-details" as const },
   { label: "Shop location", icon: MapPin, active: false, href: "/seller/profile/shop-location" as const },
   { label: "Preview as buyer", icon: Eye, active: false, href: shopPreviewHref, external: true },
   { label: "Terms & privacy", icon: FileText, active: false, href: "/seller/profile/terms-privacy" as const },

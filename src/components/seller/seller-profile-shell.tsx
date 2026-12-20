@@ -8,11 +8,11 @@ import { SellerNavigation } from "./shop-owner-navigation";
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
-type Active = "overview" | "location" | "terms";
+type Active = "overview" | "edit" | "location" | "terms";
 
 const menu = (shopPreviewHref: string) => [
   { key: "overview" as const, label: "Shop overview", icon: Store, href: "/seller/profile" },
-  { key: "edit" as const, label: "Edit shop details", icon: Pencil, href: null },
+  { key: "edit" as const, label: "Edit shop details", icon: Pencil, href: "/seller/profile/edit-shop-details" },
   { key: "location" as const, label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
   { key: "preview" as const, label: "Preview as buyer", icon: Eye, href: shopPreviewHref, external: true },
   { key: "terms" as const, label: "Terms & privacy", icon: FileText, href: "/seller/profile/terms-privacy" },
