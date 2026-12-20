@@ -104,6 +104,13 @@
   }
 }
 
+@media (max-width: 1023px) {
+  #admin-shell:has([data-mobile-report-detail="true"]) [data-admin-header],
+  #admin-shell:has([data-mobile-report-detail="true"]) .admin-mobile-navigation {
+    display: none;
+  }
+}
+
 @layer base {
   body {
     @apply bg-ink-100 font-sans text-body font-medium text-ink-900 antialiased;
