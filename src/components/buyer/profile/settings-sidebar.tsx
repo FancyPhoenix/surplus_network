@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { LogOutButton } from "./log-out-button";
-import { currentBuyer } from "@/lib/buyer/mock-data";
+import { getBuyerProfile } from "@/lib/buyer/profile";
 
 type MenuItem = {
   key: string;
@@ -33,19 +33,21 @@ const itemClasses =
   "flex items-center gap-3 rounded-xl px-3 py-2.75 text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
 /** Desktop settings menu (Figma "Settings sidebar"). */
-export function SettingsSidebar({ active }: { active: MenuItem["key"] }) {
+export async function SettingsSidebar({ active }: { active: MenuItem["key"] }) {
+  const buyer = await getBuyerProfile();
+
   return (
     <aside className="flex w-70 shrink-0 flex-col gap-1 rounded-[20px] border border-ink-200 bg-white px-3 pt-5 pb-4">
       <div className="flex items-center gap-3 px-2 pb-4">
         <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-button text-white">
-          {currentBuyer.initials}
+          {buyer.initials}
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="truncate text-body-lg font-extrabold text-ink-900">
-            {currentBuyer.name}
+            {buyer.name}
           </p>
           <p className="truncate text-caption font-medium text-ink-600">
-            {currentBuyer.email}
+            {buyer.email}
           </p>
         </div>
       </div>
