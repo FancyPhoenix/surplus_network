@@ -1,12 +1,17 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { dbSetupTest, drizzleMigrations } from "./legacy-schema";
 import * as schema from "./schema";
+
+// Include read-only infrastructure tables in the runtime client for inspection.
+// Only `./schema` is passed to Drizzle Kit for migration generation.
+const runtimeSchema = { ...schema, dbSetupTest, drizzleMigrations };
 
 let db: ReturnType<typeof createDb> | undefined;
 let client: ReturnType<typeof postgres> | undefined;
 
 function createDb(connection: ReturnType<typeof postgres>) {
-  return drizzle(connection, { schema });
+  return drizzle(connection, { schema: runtimeSchema });
 }
 
 export function getDb() {
@@ -28,6 +33,9 @@ export function getDb() {
 
   return db;
 }
+
+export * from "./neon-auth-schema";
+export * from "./legacy-schema";
 
 /** Close the pooled client (used by CLI scripts; not needed in Next.js requests). */
 export async function closeDb() {
