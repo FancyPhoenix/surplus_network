@@ -39,9 +39,6 @@ export function SignInForm({ role }: { role: SignInRole }) {
           We sent a 6-digit code to{" "}
           <span className="font-extrabold text-ink-900">{state.email}</span>.
         </p>
-        <p className="rounded-xl bg-brand-50 px-3 py-2 text-caption font-semibold text-brand-700">
-          Demo code: {state.code} — a real email will be sent once auth is connected.
-        </p>
         <Link
           href={roleHref}
           className={`rounded-btn border-[1.5px] border-ink-200 px-4 py-3 text-body font-bold text-ink-900 hover:bg-ink-100 ${focusClasses}`}

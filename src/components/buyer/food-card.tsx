@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { isFree, isSoldOut, shopFor } from "@/lib/buyer/food";
-import type { FoodListing } from "@/lib/buyer/mock-data";
+import type { FoodListing } from "@/lib/buyer/food";
 import { discountPercent, formatDistance, formatKyat } from "@/lib/format";
 
 /** Quantity pill: amber while stock lasts, red for the last one, grey when gone. */

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { categoryLabel, isFree, shopFor } from "@/lib/buyer/food";
-import type { FoodListing } from "@/lib/buyer/mock-data";
+import type { FoodListing } from "@/lib/buyer/food";
 import { discountPercent, formatDistance, formatKyat } from "@/lib/format";
 import { TimeLeft } from "../time-left";
 

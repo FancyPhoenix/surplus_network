@@ -23,5 +23,5 @@ export async function POST(req: Request) {
   const result = await sendSignInCode(email, role);
   if (!result.ok) return jsonError(result.message);
 
-  return Response.json({ ok: true, code: result.code });
+  return Response.json({ ok: true });
 }

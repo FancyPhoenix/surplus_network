@@ -6,36 +6,42 @@ export type SignInState = {
   status: "idle" | "sent" | "error";
   /** Submitted email, kept after an error so the user doesn't retype it. */
   email?: string;
-  /** Demo-only code returned by the placeholder backend. */
-  code?: string;
+  /** Message for error states. */
   message?: string;
   field?: "email";
 };
 
 export const initialSignInState: SignInState = { status: "idle" };
 
-/** Example values from the design; real values will come from the auth service. */
+/** Example placeholder values from the design. */
 export const signInDemo = {
   emailPlaceholder: "you@example.com",
-  code: "123456",
 };
 
-type SendCodeResult = { ok: true; code: string } | { ok: false; message: string };
+type SendCodeResult = { ok: true } | { ok: false; message: string };
 
 /**
- * Placeholder auth backend for the email-code sign-in flow.
+ * Sends a sign-in code via the auth API route.
  *
- * Replace the body with a POST to the auth service (which sends the real code)
- * once it exists. The server action and UI depend only on this contract, so no
- * frontend changes are needed then.
+ * Fronts `/api/auth/sign-in` so the caller doesn't need to know the transport.
+ * Once a real auth provider is connected, this is the only module that needs
+ * changing; the server action and UI depend only on this contract.
  */
 export async function sendSignInCode(
   email: string,
   role: SignInRole,
 ): Promise<SendCodeResult> {
-  // TODO: send { email, role } to the auth service and return its result.
-  void email;
-  void role;
+  const res = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/api/auth/sign-in`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, role }),
+    cache: "no-store",
+  });
 
-  return { ok: true, code: signInDemo.code };
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, message: body.error ?? "Failed to send code." };
+  }
+
+  return { ok: true };
 }

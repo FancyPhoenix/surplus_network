@@ -43,5 +43,5 @@ export async function submitSignInCode(
     return { status: "error", message: result.message, email };
   }
 
-  return { status: "sent", email, code: result.code };
+  return { status: "sent", email };
 }

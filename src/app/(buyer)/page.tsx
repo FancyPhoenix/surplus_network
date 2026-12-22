@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FoodCard } from "@/components/buyer/food-card";
 import { HomeFilters } from "@/components/buyer/home/home-filters";
 import { HomeHero } from "@/components/buyer/home/home-hero";
+import { getBuyerProfile } from "@/lib/buyer/profile";
 import {
   availableCounts,
   findNearbyFood,
@@ -12,6 +13,7 @@ import {
 export default async function Home({ searchParams }: PageProps<"/">) {
   const filters = parseFoodFilters(await searchParams);
   const listings = await findNearbyFood(filters);
+  const buyer = await getBuyerProfile();
 
   // Keep the active tab and category when searching.
   const keepParams: Record<string, string> = {};
@@ -20,7 +22,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-8">
-      <HomeHero query={filters.query} keepParams={keepParams} />
+      <HomeHero
+        query={filters.query}
+        keepParams={keepParams}
+        mealsRescuedThisMonth={buyer.mealsRescuedThisMonth}
+      />
 
       <div className="flex flex-col gap-4 lg:gap-6">
         <HomeFilters filters={filters} counts={await availableCounts(filters)} />

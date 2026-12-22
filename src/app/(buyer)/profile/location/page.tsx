@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RefreshLocation } from "@/components/buyer/location/refresh-location";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
-import { currentBuyer } from "@/lib/buyer/mock-data";
 
 export const metadata: Metadata = { title: "Location | Surplus Network" };
 
@@ -47,11 +46,11 @@ export default function LocationPage() {
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="text-button text-ink-900">Location is on</p>
                 <p className="text-body-sm font-medium text-ink-600">
-                  Near {currentBuyer.locationName}
+                  Location not set
                 </p>
               </div>
             </div>
-            <RefreshLocation initialLabel={currentBuyer.locationUpdatedLabel} />
+            <RefreshLocation initialLabel="Not yet set" />
           </section>
 
           <section aria-labelledby="location-use" className={cardClasses}>

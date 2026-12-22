@@ -9,14 +9,48 @@ import { and, count, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
-import {
-  foodCategories,
-  type FoodCategory,
-  type FoodListing,
-  type FoodShop,
-} from "./mock-data";
 
-export type { FoodShop } from "./mock-data";
+export type FoodCategory =
+  | "bakery"
+  | "restaurant"
+  | "grocery"
+  | "tea-shop"
+  | "cake-shop"
+  | "other";
+
+export const foodCategories: { slug: FoodCategory; label: string }[] = [
+  { slug: "bakery", label: "Bakery" },
+  { slug: "restaurant", label: "Restaurant" },
+  { slug: "grocery", label: "Grocery" },
+  { slug: "tea-shop", label: "Tea shop" },
+  { slug: "cake-shop", label: "Cake shop" },
+  { slug: "other", label: "Other" },
+];
+
+export type FoodShop = {
+  name: string;
+  category: string;
+  address: string;
+};
+
+export type FoodListing = {
+  id: string;
+  shopId: string;
+  distanceMeters: number;
+  name: string;
+  /** Prices in kyats. Both are null for free food. */
+  price: number | null;
+  originalPrice: number | null;
+  quantityLeft: number;
+  pickupUntil: string;
+  updatedLabel: string;
+  /** Written by the shop. Empty when the shop listed none. */
+  allergens: string[];
+  /** Set once the last item is taken. */
+  soldOutAt: string | null;
+  /** Attached by the DB loaders so cards and detail pages can show the shop. */
+  shop?: FoodShop;
+};
 
 /** A UI-ready listing with the shop details rendered next to it. */
 export type FoodListingWithShop = FoodListing & { shop: FoodShop };
