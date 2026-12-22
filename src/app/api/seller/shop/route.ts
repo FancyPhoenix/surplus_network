@@ -10,12 +10,58 @@ import {
 import { getCurrentShopId } from "@/lib/seller/context";
 import { saveShopDetails } from "@/lib/seller/edit-shop-details";
 import { isShopType } from "@/lib/seller/form-shared";
+import { registerShop } from "@/lib/seller/shop";
+import type { RegisterShopInput } from "@/lib/seller/form-shared";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const PHONE_PATTERN = /^[0-9+\s-]{6,20}$/;
+
+function parseRegisterInput(body: unknown): RegisterShopInput | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return null;
+  }
+
+  const record = body as Record<string, unknown>;
+  const shopName = requiredText(record.shopName, 200);
+  const address = requiredText(record.address, 1000);
+  const phone = requiredText(record.phone, 32);
+  const photoName = optionalText(record.photoName, 500);
+  const shopType = record.shopType;
+  const latitudeRaw = record.latitude;
+  const longitudeRaw = record.longitude;
+
+  if (!shopName || !address || !phone) return null;
+  if (!isShopType(shopType)) return null;
+  if (!PHONE_PATTERN.test(phone)) return null;
+  if (photoName === null) return null;
+
+  let latitude: number | undefined;
+  let longitude: number | undefined;
+
+  if (latitudeRaw !== undefined && latitudeRaw !== null) {
+    const lat = Number(latitudeRaw);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) return null;
+    latitude = lat;
+  }
+  if (longitudeRaw !== undefined && longitudeRaw !== null) {
+    const lng = Number(longitudeRaw);
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) return null;
+    longitude = lng;
+  }
+
+  return {
+    shopName,
+    shopType,
+    address,
+    phone,
+    photoName,
+    ...(latitude !== undefined ? { latitude } : {}),
+    ...(longitude !== undefined ? { longitude } : {}),
+  };
+}
 
 export async function GET() {
   const shopId = await getCurrentShopId();
@@ -30,6 +76,13 @@ export async function GET() {
       address: shops.address,
       phone: shops.phone,
       photoUrl: shops.photoUrl,
+      latitude: shops.latitude,
+      longitude: shops.longitude,
+      isActive: shops.isActive,
+      isApproved: shops.isApproved,
+      approvedAt: shops.approvedAt,
+      createdAt: shops.createdAt,
+      updatedAt: shops.updatedAt,
     })
     .from(shops)
     .where(eq(shops.id, shopId))
@@ -38,6 +91,19 @@ export async function GET() {
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
   return Response.json(shop[0], { headers: NO_STORE });
+}
+
+export async function POST(req: Request) {
+  const body = await readJsonObject(req);
+  if (!body) return jsonError("Expected a JSON object.");
+
+  const input = parseRegisterInput(body);
+  if (!input) return jsonError("Invalid shop registration data.");
+
+  const result = await registerShop(input);
+  if (!result.ok) return jsonError(result.message, 400);
+
+  return Response.json({ ok: true, shopId: result.shopId }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {
@@ -63,7 +129,7 @@ export async function PATCH(req: Request) {
   const result = await saveShopDetails({
     shopId,
     shopName,
-    shopType: body.shopType,
+    shopType: body.shopType as import("@/lib/seller/form-shared").ShopTypeSlug,
     address,
     phone,
     ...(photoName ? { photoName } : {}),
@@ -72,4 +138,24 @@ export async function PATCH(req: Request) {
   if (!result.ok) return jsonError(result.message, 404);
 
   return Response.json({ ok: true });
+}
+
+export async function DELETE() {
+  const shopId = await getCurrentShopId();
+  if (!shopId) return jsonError("Shop not found", 404);
+
+  const db = getDb();
+
+  // Verify the shop exists and is active before deleting.
+  const shop = await db
+    .select({ id: shops.id, isActive: shops.isActive })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  if (shop.length === 0) return jsonError("Shop not found", 404);
+
+  await db.delete(shops).where(eq(shops.id, shopId));
+
+  return Response.json({ ok: true }, { headers: NO_STORE });
 }

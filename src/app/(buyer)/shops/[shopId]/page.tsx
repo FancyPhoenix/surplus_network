@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ShopProfile } from "@/components/buyer/shop-profile";
-import {
-  demoShopIds,
-  getDemoShopProfile,
-} from "@/components/buyer/shop-profile-data";
+import { shopRepository } from "@/lib/buyer/shops";
 
 type Props = PageProps<"/shops/[shopId]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shopId } = await params;
-  const shop = await getDemoShopProfile(shopId);
+  const shop = await shopRepository.getProfile(shopId);
 
   return {
     title: shop
@@ -19,14 +16,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-// Demo-only route data. Replace with a backend lookup when the shop API is available.
-export function generateStaticParams() {
-  return demoShopIds.map((shopId) => ({ shopId }));
-}
-
 export default async function ShopProfilePage({ params }: Props) {
   const { shopId } = await params;
-  const shop = await getDemoShopProfile(shopId);
+  const shop = await shopRepository.getProfile(shopId);
 
   if (!shop) {
     notFound();

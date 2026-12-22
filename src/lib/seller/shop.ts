@@ -5,7 +5,7 @@
  */
 
 import { getDb } from "@/db";
-import { shops, profiles } from "@/db/schema";
+import { shops, profiles, shopMembers } from "@/db/schema";
 import type { RegisterShopInput } from "./form-shared";
 
 export * from "./form-shared";
@@ -45,6 +45,13 @@ export async function registerShop(input: RegisterShopInput): Promise<RegisterRe
   if (!shop) {
     return { ok: false, message: "Failed to create shop." };
   }
+
+  // Link the profile as the shop owner.
+  await db.insert(shopMembers).values({
+    shopId: shop.id,
+    userId: profile.id,
+    role: "owner",
+  });
 
   return { ok: true, shopId: shop.id };
 }

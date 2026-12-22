@@ -179,7 +179,7 @@ export type RegisterShopInput = {
   shopType: ShopTypeSlug;
   address: string;
   phone: string;
-  photoName: string;
+  photoName?: string;
   latitude?: number;
   longitude?: number;
 };
