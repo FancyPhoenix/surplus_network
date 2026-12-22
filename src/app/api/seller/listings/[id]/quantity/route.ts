@@ -7,7 +7,7 @@ import {
   jsonError,
   readJsonObject,
 } from "@/lib/api/validation";
-import { isCurrentShopListing } from "@/lib/seller/context";
+import { requireShopStaff } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +18,19 @@ export async function PATCH(
 ) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
+
+  const db = getDb();
+  const current = await db
+    .select({ id: listings.id, shopId: listings.shopId })
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+
+  if (current.length === 0) return jsonError("Listing not found", 404);
+
+  // Enforce shop ownership.
+  const auth = await requireShopStaff(current[0].shopId);
+  if (auth instanceof Response) return auth;
 
   const body = await readJsonObject(req);
   if (!body) return jsonError("Expected a JSON object.");
@@ -28,7 +40,6 @@ export async function PATCH(
     return jsonError("Quantity must be a whole number between 0 and 99.");
   }
 
-  const db = getDb();
   const updated = await db
     .update(listings)
     .set({ quantityLeft: quantity, quantityAvailable: quantity })

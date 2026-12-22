@@ -2,7 +2,7 @@ import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
-import { isCurrentShop } from "@/lib/seller/context";
+import { requireShopOwner } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,12 +17,12 @@ export async function POST(req: Request) {
   if (!parsed.ok) return jsonError(parsed.error);
 
   const { value } = parsed;
+
+  // Enforce shop ownership.
+  const auth = await requireShopOwner(body.shopId);
+  if (auth instanceof Response) return auth;
+
   const db = getDb();
-
-  if (!(await isCurrentShop(body.shopId))) {
-    return jsonError("Shop not found", 404);
-  }
-
   const [listing] = await db
     .insert(listings)
     .values({

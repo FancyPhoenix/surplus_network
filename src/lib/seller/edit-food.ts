@@ -99,11 +99,10 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
       originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
       quantityAvailable: input.quantity,
       quantityLeft: input.quantity,
-      status: "available",
       pickupUntil,
       allergens: input.allergens,
       description: input.description ?? null,
-      safeToEat: !isDiscount && (input.safeToEat ?? false),
+      safeToEat: !isDiscount ? (input.safeToEat ?? false) : false,
     })
     .where(and(eq(listings.id, input.id), eq(listings.shopId, shopId)))
     .returning({ id: listings.id });

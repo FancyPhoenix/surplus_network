@@ -2,7 +2,7 @@ import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
-import { isCurrentShopListing } from "@/lib/seller/context";
+import { requireShopManager } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,13 +13,10 @@ export async function PATCH(
 ) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
-
-  // Fetch current listing to enforce status rules.
   const current = await db
-    .select({ status: listings.status, quantityLeft: listings.quantityLeft })
+    .select({ id: listings.id, shopId: listings.shopId, status: listings.status, quantityLeft: listings.quantityLeft })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
@@ -27,14 +24,17 @@ export async function PATCH(
   if (current.length === 0) return jsonError("Listing not found", 404);
 
   const listing = current[0];
+
+  // Enforce shop ownership.
+  const auth = await requireShopManager(listing.shopId);
+  if (auth instanceof Response) return auth;
+
   const quantityLeft = Number(listing.quantityLeft);
 
-  // Cannot publish a listing with no stock.
   if (quantityLeft <= 0) {
     return jsonError("Cannot publish a listing with no quantity left.", 400);
   }
 
-  // Only transition to "available" from a non-published state.
   if (listing.status === "available") {
     return jsonError("Listing is already published.", 400);
   }

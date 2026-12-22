@@ -7,7 +7,7 @@ import {
   readJsonObject,
   requiredText,
 } from "@/lib/api/validation";
-import { getCurrentShopId } from "@/lib/seller/context";
+import { requireCurrentUserShopStaff, requireCurrentUserShopOwner } from "@/lib/seller/auth";
 import { saveShopDetails } from "@/lib/seller/edit-shop-details";
 import { isShopType } from "@/lib/seller/form-shared";
 import { registerShop } from "@/lib/seller/shop";
@@ -64,8 +64,10 @@ function parseRegisterInput(body: unknown): RegisterShopInput | null {
 }
 
 export async function GET() {
-  const shopId = await getCurrentShopId();
-  if (!shopId) return jsonError("Shop not found", 404);
+  const auth = await requireCurrentUserShopStaff();
+  if (auth instanceof Response) return auth;
+
+  const { shopId } = auth;
 
   const db = getDb();
   const shop = await db
@@ -123,11 +125,11 @@ export async function PATCH(req: Request) {
   }
   if (photoName === null) return jsonError("Invalid photo name.");
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) return jsonError("Shop not found", 404);
+  const auth = await requireCurrentUserShopOwner();
+  if (auth instanceof Response) return auth;
 
   const result = await saveShopDetails({
-    shopId,
+    shopId: auth.shopId,
     shopName,
     shopType: body.shopType as import("@/lib/seller/form-shared").ShopTypeSlug,
     address,
@@ -141,21 +143,20 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE() {
-  const shopId = await getCurrentShopId();
-  if (!shopId) return jsonError("Shop not found", 404);
+  const auth = await requireCurrentUserShopOwner();
+  if (auth instanceof Response) return auth;
 
   const db = getDb();
 
-  // Verify the shop exists and is active before deleting.
   const shop = await db
     .select({ id: shops.id, isActive: shops.isActive })
     .from(shops)
-    .where(eq(shops.id, shopId))
+    .where(eq(shops.id, auth.shopId))
     .limit(1);
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  await db.delete(shops).where(eq(shops.id, shopId));
+  await db.delete(shops).where(eq(shops.id, auth.shopId));
 
   return Response.json({ ok: true }, { headers: NO_STORE });
 }

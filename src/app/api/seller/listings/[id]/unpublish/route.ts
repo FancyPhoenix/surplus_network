@@ -2,7 +2,7 @@ import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
-import { isCurrentShopListing } from "@/lib/seller/context";
+import { requireShopManager } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,19 +13,23 @@ export async function PATCH(
 ) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
-
   const current = await db
-    .select({ status: listings.status })
+    .select({ id: listings.id, shopId: listings.shopId, status: listings.status })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
 
   if (current.length === 0) return jsonError("Listing not found", 404);
 
-  if (current[0].status === "archived") {
+  const listing = current[0];
+
+  // Enforce shop ownership.
+  const auth = await requireShopManager(listing.shopId);
+  if (auth instanceof Response) return auth;
+
+  if (listing.status === "archived") {
     return jsonError("Listing is already unpublished.", 400);
   }
 

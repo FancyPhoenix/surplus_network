@@ -1,8 +1,8 @@
 import { getDb } from "@/db";
-import { listingImages } from "@/db/schema";
+import { listings, listingImages } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
-import { isCurrentShopListing } from "@/lib/seller/context";
+import { requireShopStaff } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,9 +14,19 @@ export async function DELETE(
   const { id, imageId } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
   if (!isUuid(imageId)) return jsonError("Invalid image id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
+  const listing = await db
+    .select({ id: listings.id, shopId: listings.shopId })
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+
+  if (listing.length === 0) return jsonError("Listing not found", 404);
+
+  // Enforce shop ownership.
+  const auth = await requireShopStaff(listing[0].shopId);
+  if (auth instanceof Response) return auth;
 
   // Verify the image belongs to this listing.
   const image = await db

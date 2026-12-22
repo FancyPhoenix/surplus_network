@@ -3,7 +3,7 @@ import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
-import { isCurrentShopListing } from "@/lib/seller/context";
+import { requireShopOwner } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,24 +15,45 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function GET(_req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
   const listing = await db
-    .select()
+    .select({ shopId: listings.shopId })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
 
   if (listing.length === 0) return jsonError("Listing not found", 404);
 
-  return Response.json(listing[0], { headers: NO_STORE });
+  // Enforce shop ownership.
+  const auth = await requireShopOwner(listing[0].shopId);
+  if (auth instanceof Response) return auth;
+
+  const fullListing = await db
+    .select()
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+
+  return Response.json(fullListing[0], { headers: NO_STORE });
 }
 
 export async function PATCH(req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
+
+  const db = getDb();
+  const listing = await db
+    .select({ shopId: listings.shopId })
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+
+  if (listing.length === 0) return jsonError("Listing not found", 404);
+
+  // Enforce shop ownership.
+  const auth = await requireShopOwner(listing[0].shopId);
+  if (auth instanceof Response) return auth;
 
   const body = await readJsonObject(req);
   if (!body) return jsonError("Expected a JSON object.");
@@ -41,7 +62,6 @@ export async function PATCH(req: Request, { params }: RouteContext) {
   if (!parsed.ok) return jsonError(parsed.error);
 
   const { value } = parsed;
-  const db = getDb();
   const updated = await db
     .update(listings)
     .set({
@@ -68,9 +88,20 @@ export async function PATCH(req: Request, { params }: RouteContext) {
 export async function DELETE(_req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
-  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
+  const listing = await db
+    .select({ shopId: listings.shopId })
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+
+  if (listing.length === 0) return jsonError("Listing not found", 404);
+
+  // Enforce shop ownership.
+  const auth = await requireShopOwner(listing[0].shopId);
+  if (auth instanceof Response) return auth;
+
   const deleted = await db
     .delete(listings)
     .where(eq(listings.id, id))

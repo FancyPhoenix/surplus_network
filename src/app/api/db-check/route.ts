@@ -49,8 +49,6 @@ export async function GET() {
 
     return Response.json(
       {
-        environment: process.env.VERCEL_ENV ?? "local",
-        branch: process.env.VERCEL_GIT_COMMIT_REF ?? "local",
         database: "connected",
         expectedTables,
         presentTables: tables.map((row) => String(row.table_name)),
