@@ -2,6 +2,7 @@ import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
+import { isCurrentShopListing } from "@/lib/seller/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export async function POST(
 ) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
+  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
   const updated = await db

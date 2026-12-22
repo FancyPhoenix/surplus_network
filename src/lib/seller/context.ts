@@ -1,5 +1,6 @@
 import { getDb } from "@/db";
-import { shops } from "@/db/schema";
+import { listings, shops } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
 
 /**
  * Placeholder shop context until authentication is wired up.
@@ -16,4 +17,27 @@ export async function getCurrentShopId(): Promise<string | null> {
     .limit(1);
 
   return found[0]?.id ?? null;
+}
+
+/** True when the shop id belongs to the signed-in seller. */
+export async function isCurrentShop(shopId: string): Promise<boolean> {
+  const currentShopId = await getCurrentShopId();
+  return currentShopId !== null && currentShopId === shopId;
+}
+
+/** True when the listing belongs to the signed-in seller's shop. */
+export async function isCurrentShopListing(listingId: string): Promise<boolean> {
+  const currentShopId = await getCurrentShopId();
+  if (!currentShopId) return false;
+
+  const db = getDb();
+  const found = await db
+    .select({ id: listings.id })
+    .from(listings)
+    .where(
+      and(eq(listings.id, listingId), eq(listings.shopId, currentShopId)),
+    )
+    .limit(1);
+
+  return found.length > 0;
 }

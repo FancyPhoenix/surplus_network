@@ -3,6 +3,7 @@ import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
+import { isCurrentShopListing } from "@/lib/seller/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +15,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function GET(_req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
+  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
   const listing = await db
@@ -30,6 +32,7 @@ export async function GET(_req: Request, { params }: RouteContext) {
 export async function PATCH(req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
+  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const body = await readJsonObject(req);
   if (!body) return jsonError("Expected a JSON object.");
@@ -65,6 +68,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
 export async function DELETE(_req: Request, { params }: RouteContext) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
+  if (!(await isCurrentShopListing(id))) return jsonError("Listing not found", 404);
 
   const db = getDb();
   const deleted = await db

@@ -1,8 +1,8 @@
 import { getDb } from "@/db";
-import { listings, shops } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { listings } from "@/db/schema";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
+import { isCurrentShop } from "@/lib/seller/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,12 +19,9 @@ export async function POST(req: Request) {
   const { value } = parsed;
   const db = getDb();
 
-  const shop = await db
-    .select({ id: shops.id })
-    .from(shops)
-    .where(eq(shops.id, body.shopId))
-    .limit(1);
-  if (shop.length === 0) return jsonError("Shop not found", 404);
+  if (!(await isCurrentShop(body.shopId))) {
+    return jsonError("Shop not found", 404);
+  }
 
   const [listing] = await db
     .insert(listings)

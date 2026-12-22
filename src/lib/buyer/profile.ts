@@ -84,7 +84,7 @@ export async function getBuyerProfile(): Promise<BuyerProfile> {
       and(
         eq(orders.buyerId, buyerId),
         eq(orders.status, "completed"),
-        sql`${orders.createdAt} >= ${monthStart}`,
+        sql`${orders.createdAt} >= ${monthStart.toISOString()}`,
       ),
     );
 
