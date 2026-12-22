@@ -13,6 +13,9 @@ import { LogOutButton } from "@/components/buyer/profile/log-out-button";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
 import { formatKyat } from "@/lib/format";
 import { getBuyerProfile, type BuyerProfile } from "@/lib/buyer/profile";
+import { getDb } from "@/db";
+import { savedShops, profiles } from "@/db/schema";
+import { count, eq } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Profile | Surplus Network" };
 
@@ -65,8 +68,13 @@ function OwnShopCta() {
   );
 }
 
-function MobileProfile({ buyer }: { buyer: BuyerProfile }) {
-  const stats = statsFor(buyer);
+function MobileProfile({
+  buyer,
+  stats,
+}: {
+  buyer: BuyerProfile;
+  stats: { value: string; label: string; accent: boolean }[];
+}) {
 
   return (
     <div className="flex flex-col gap-4.5 lg:hidden">
@@ -160,8 +168,13 @@ function MobileProfile({ buyer }: { buyer: BuyerProfile }) {
   );
 }
 
-function DesktopProfile({ buyer }: { buyer: BuyerProfile }) {
-  const stats = statsFor(buyer);
+function DesktopProfile({
+  buyer,
+  stats,
+}: {
+  buyer: BuyerProfile;
+  stats: { value: string; label: string; accent: boolean }[];
+}) {
 
   return (
     <div className="hidden lg:flex lg:items-stretch lg:gap-6">
@@ -214,10 +227,33 @@ function DesktopProfile({ buyer }: { buyer: BuyerProfile }) {
 export default async function ProfilePage() {
   const buyer = await getBuyerProfile();
 
+  const db = getDb();
+  const [buyerRow] = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .limit(1);
+  let savedCount = 0;
+  if (buyerRow) {
+    const result = await db
+      .select({ count: count() })
+      .from(savedShops)
+      .where(eq(savedShops.buyerId, buyerRow.id));
+    savedCount = Number(result[0]?.count ?? 0);
+  }
+
+  const stats = [
+    ...statsFor(buyer),
+    {
+      value: String(savedCount),
+      label: "Saved shops",
+      accent: false,
+    },
+  ];
+
   return (
     <>
-      <MobileProfile buyer={buyer} />
-      <DesktopProfile buyer={buyer} />
+      <MobileProfile buyer={buyer} stats={stats} />
+      <DesktopProfile buyer={buyer} stats={stats} />
     </>
   );
 }

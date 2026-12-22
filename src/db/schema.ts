@@ -108,6 +108,25 @@ export const shopMembers = pgTable(
   ],
 );
 
+export const savedShops = pgTable(
+  "saved_shops",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    buyerId: uuid("buyer_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [
+    unique("saved_shops_buyer_shop_key").on(t.buyerId, t.shopId),
+    index("saved_shops_buyer_id_idx").on(t.buyerId),
+    index("saved_shops_shop_id_idx").on(t.shopId),
+  ],
+);
+
 export const listings = pgTable(
   "listings",
   {
