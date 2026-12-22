@@ -40,6 +40,8 @@ export const listingStatus = pgEnum("listing_status", [
   "archived",
 ]);
 
+export const sellingKind = pgEnum("selling_kind", ["discount", "free"]);
+
 export const orderStatus = pgEnum("order_status", [
   "pending",
   "confirmed",
@@ -69,13 +71,22 @@ export const shops = pgTable(
       .notNull()
       .references(() => profiles.id, { onDelete: "restrict" }),
     name: varchar("name", { length: 200 }).notNull(),
+    category: varchar("category", { length: 50 }).notNull(),
     currency: char("currency", { length: 3 }).notNull(),
+    address: text("address").notNull(),
+    phone: varchar("phone", { length: 32 }).notNull(),
+    photoUrl: text("photo_url"),
+    latitude: numeric("latitude", { precision: 10, scale: 7 }),
+    longitude: numeric("longitude", { precision: 10, scale: 7 }),
     isActive: boolean("is_active").notNull().default(true),
+    isApproved: boolean("is_approved").notNull().default(false),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
     check("shops_currency_iso_4217", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     index("shops_created_by_idx").on(t.createdBy),
+    index("shops_is_approved_idx").on(t.isApproved),
   ],
 );
 
@@ -105,14 +116,24 @@ export const listings = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 200 }).notNull(),
-    price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    kind: sellingKind("kind").notNull(),
+    // Free listings have no price; discount listings always set it.
+    price: numeric("price", { precision: 12, scale: 2 }),
+    originalPrice: numeric("original_price", { precision: 12, scale: 2 }),
     quantityAvailable: integer("quantity_available").notNull(),
+    quantityLeft: integer("quantity_left").notNull(),
     status: listingStatus("status").notNull(),
+    pickupUntil: timestamp("pickup_until", { withTimezone: true }).notNull(),
+    allergens: text("allergens").array().notNull(),
+    description: text("description"),
+    safeToEat: boolean("safe_to_eat").notNull().default(false),
+    soldOutAt: timestamp("sold_out_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
     check("listings_price_non_negative", sql`${t.price} >= 0`),
     check("listings_quantity_available_non_negative", sql`${t.quantityAvailable} >= 0`),
+    check("listings_quantity_left_non_negative", sql`${t.quantityLeft} >= 0`),
     index("listings_shop_id_status_idx").on(t.shopId, t.status),
     index("listings_status_idx").on(t.status),
   ],
@@ -196,5 +217,25 @@ export const reviews = pgTable(
     unique("reviews_order_id_key").on(t.orderId),
     check("reviews_rating_range", sql`${t.rating} between 1 and 5`),
     index("reviews_shop_id_idx").on(t.shopId),
+  ],
+);
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    reason: varchar("reason", { length: 50 }).notNull(),
+    details: text("details"),
+    ...timestamps,
+  },
+  (t) => [
+    index("reports_listing_id_idx").on(t.listingId),
+    index("reports_reporter_id_idx").on(t.reporterId),
   ],
 );
