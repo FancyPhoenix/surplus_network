@@ -5,7 +5,7 @@
  * shape that the finished buyer components expect (`FoodListing`).
  */
 
-import { and, eq, gt, ilike, ne, sql } from "drizzle-orm";
+import { and, count, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
@@ -131,7 +131,7 @@ export async function getListingsForShop(shopId: string): Promise<FoodListingWit
   return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
 }
 
-/** Available listings, optionally narrowed by shop or active/category filter. */
+/** Available listings, optionally narrowed by category or query filter. */
 export async function getAvailableListings(
   filters?: Pick<FoodFilters, "category" | "query">,
 ): Promise<FoodListingWithShop[]> {
@@ -196,45 +196,74 @@ export async function findSimilarFood(
   return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
 }
 
-function matchesFilters(listing: FoodListingWithShop, filters: Pick<FoodFilters, "query">) {
-  const needle = filters.query.toLowerCase();
-  return (
-    !needle ||
-    listing.name.toLowerCase().includes(needle) ||
-    listing.shop.name.toLowerCase().includes(needle)
-  );
-}
-
-function listingsForTab(tab: FoodTab, items: FoodListingWithShop[]) {
-  return items.filter((listing) =>
-    tab === "free" ? isFree(listing) : !isFree(listing),
-  );
-}
-
 /** Food still available to pick up, per tab, for the tab counters. */
 export async function availableCounts(
-  filters: Pick<FoodFilters, "query">,
+  filters: Pick<FoodFilters, "category" | "query">,
 ): Promise<Record<FoodTab, number>> {
-  const items = await getAvailableListings();
-  const count = (tab: FoodTab) =>
-    listingsForTab(tab, items).filter(
-      (listing) => !isSoldOut(listing) && matchesFilters(listing, filters),
-    ).length;
+  const db = getDb();
 
-  return { discount: count("discount"), free: count("free") };
+  const baseConditions = [
+    eq(listingsTable.status, "available"),
+    gt(listingsTable.quantityLeft, 0),
+  ];
+
+  if (filters.category && filters.category !== "all") {
+    baseConditions.push(eq(shops.category, filters.category));
+  }
+  if (filters.query) {
+    baseConditions.push(
+      (sql`(${ilike(listingsTable.name, `%${filters.query}%`)} or ${ilike(shops.name, `%${filters.query}%`)})` as unknown) as SQL,
+    );
+  }
+
+  const freeCount = await db
+    .select({ count: count() })
+    .from(listingsTable)
+    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
+    .where(and(...baseConditions, eq(listingsTable.kind, "free")));
+
+  const discountCount = await db
+    .select({ count: count() })
+    .from(listingsTable)
+    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
+    .where(
+      and(
+        ...baseConditions,
+        eq(listingsTable.kind, "discount"),
+        (sql`${listingsTable.price} IS NOT NULL AND ${listingsTable.price} > 0` as unknown) as SQL,
+      ),
+    );
+
+  return {
+    discount: Number(discountCount[0]?.count ?? 0),
+    free: Number(freeCount[0]?.count ?? 0),
+  };
 }
 
-/** Nearest first, with sold-out food moved to the end. */
+/** Available listings with tab, category, query, sort, limit, and offset. */
 export async function findNearbyFood(
-  filters: FoodFilters,
+  filters: FoodFilters & { limit?: number; offset?: number },
 ): Promise<FoodListingWithShop[]> {
-  const conditions = [eq(listingsTable.status, "available")];
+  const conditions = [
+    eq(listingsTable.status, "available"),
+    gt(listingsTable.quantityLeft, 0),
+  ];
+
+  if (filters.tab === "free") {
+    conditions.push(eq(listingsTable.kind, "free"));
+  } else {
+    conditions.push(eq(listingsTable.kind, "discount"));
+    conditions.push(
+      (sql`${listingsTable.price} IS NOT NULL AND ${listingsTable.price} > 0` as unknown) as SQL,
+    );
+  }
+
   if (filters.category !== "all") {
     conditions.push(eq(shops.category, filters.category));
   }
   if (filters.query) {
     conditions.push(
-      sql`(${ilike(listingsTable.name, `%${filters.query}%`)} or ${ilike(shops.name, `%${filters.query}%`)})`,
+      (sql`(${ilike(listingsTable.name, `%${filters.query}%`)} or ${ilike(shops.name, `%${filters.query}%`)})` as unknown) as SQL,
     );
   }
 
@@ -243,13 +272,10 @@ export async function findNearbyFood(
     .select({ listing: listingsTable, shop: shops })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(...conditions));
+    .where(and(...conditions))
+    .orderBy(listingsTable.createdAt)
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
 
-  return rows
-    .map(({ listing, shop }) => toFoodListing(listing, shop))
-    .sort(
-      (a, b) =>
-        Number(isSoldOut(a)) - Number(isSoldOut(b)) ||
-        a.distanceMeters - b.distanceMeters,
-    );
+  return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
 }
