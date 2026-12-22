@@ -2,22 +2,17 @@
  * Buyer shop data access boundary.
  *
  * The UI talks only to `shopRepository` through the types in this module.
- * The current implementation returns demo data from `mock-data.ts`; when the
- * backend is ready, replace the two method bodies with API/database calls and
- * keep the return shapes unchanged.
+ * Implementation now reads from the database via Drizzle; demo data is gone.
  */
 
 import { formatDistance } from "@/lib/format";
-import { categoryLabel, isSoldOut } from "./food";
-import {
-  foodCategories,
-  foodListings,
-  shops,
-  type FoodCategory,
-  type FoodListing,
-} from "./mock-data";
+import { isUuid } from "@/lib/api/validation";
+import { getDb } from "@/db";
+import { shops, listings } from "@/db/schema";
+import { eq, and, ilike, count, sql, type SQL } from "drizzle-orm";
+import { categoryLabel, getListingsForShop, type FoodListingWithShop } from "./food";
 
-export type ShopCategoryFilter = FoodCategory | "all";
+export type ShopCategoryFilter = string | "all";
 
 export type ShopFilters = {
   query: string;
@@ -27,7 +22,7 @@ export type ShopFilters = {
 export type ShopSummary = {
   id: string;
   name: string;
-  category: FoodCategory;
+  category: string;
   categoryLabel: string;
   distanceMeters: number;
   distance: string;
@@ -43,66 +38,8 @@ export type ShopProfileData = {
   mealsRescued: number;
   address: string;
   distance: string;
-  listings: FoodListing[];
+  listings: FoodListingWithShop[];
 };
-
-type DemoShopDetails = {
-  distanceMeters: number;
-  availableCount: number;
-  approved: boolean;
-  mealsRescued: number;
-};
-
-/** Demo values mirror the Figma screens. Replace with backend fields later. */
-const demoShopDetails: Record<string, DemoShopDetails> = {
-  "shwe-bakery": {
-    distanceMeters: 350,
-    availableCount: 3,
-    approved: true,
-    mealsRescued: 186,
-  },
-  "golden-tea-house": {
-    distanceMeters: 600,
-    availableCount: 1,
-    approved: true,
-    mealsRescued: 74,
-  },
-  "daw-myas-kitchen": {
-    distanceMeters: 750,
-    availableCount: 2,
-    approved: true,
-    mealsRescued: 112,
-  },
-  "happy-mart": {
-    distanceMeters: 900,
-    availableCount: 6,
-    approved: true,
-    mealsRescued: 231,
-  },
-  "ko-zaw-fruit-stall": {
-    distanceMeters: 1100,
-    availableCount: 1,
-    approved: true,
-    mealsRescued: 39,
-  },
-  "sweet-corner-cakes": {
-    distanceMeters: 1500,
-    availableCount: 0,
-    approved: true,
-    mealsRescued: 58,
-  },
-};
-
-/** Chips shown on the shops screen, in design order. */
-export const shopCategoryChips: {
-  slug: ShopCategoryFilter;
-  label: string;
-}[] = [
-  { slug: "all", label: "All" },
-  ...foodCategories
-    .filter(({ slug }) => slug !== "cake-shop")
-    .map(({ slug, label }) => ({ slug, label })),
-];
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -113,11 +50,9 @@ function firstValue(value: string | string[] | undefined) {
 /** Reads `?q=bakery&category=bakery`, falling back to defaults. */
 export function parseShopFilters(searchParams: SearchParams): ShopFilters {
   const category = firstValue(searchParams.category);
-  const isKnownCategory = foodCategories.some(({ slug }) => slug === category);
-
   return {
     query: firstValue(searchParams.q)?.trim() ?? "",
-    category: isKnownCategory ? (category as FoodCategory) : "all",
+    category: category ?? "all",
   };
 }
 
@@ -131,72 +66,117 @@ export function shopFiltersHref({ query, category }: ShopFilters) {
   return search ? `/shops?${search}` : "/shops";
 }
 
-function toShopSummary(id: string, details: DemoShopDetails): ShopSummary | null {
-  const shop = shops[id];
-  if (!shop) return null;
+/** Chips shown on the shops screen, in design order. */
+export const shopCategoryChips: {
+  slug: ShopCategoryFilter;
+  label: string;
+}[] = [
+  { slug: "all", label: "All" },
+  { slug: "bakery", label: "Bakery" },
+  { slug: "restaurant", label: "Restaurant" },
+  { slug: "grocery", label: "Grocery" },
+  { slug: "tea-shop", label: "Tea shop" },
+  { slug: "cake-shop", label: "Cake shop" },
+  { slug: "other", label: "Other" },
+];
 
+function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean }, availableCount: number): ShopSummary {
   return {
     id: shop.id,
     name: shop.name,
     category: shop.category,
     categoryLabel: categoryLabel(shop.category),
-    distanceMeters: details.distanceMeters,
-    distance: formatDistance(details.distanceMeters),
-    availableCount: details.availableCount,
-    approved: details.approved,
+    distanceMeters: 0,
+    distance: formatDistance(0),
+    availableCount,
+    approved: shop.isApproved,
   };
 }
 
-function listDemoShops({ query, category }: ShopFilters): ShopSummary[] {
-  const needle = query.toLowerCase();
+async function listShopsFromDb({ query, category }: ShopFilters): Promise<ShopSummary[]> {
+  const db = getDb();
 
-  return Object.entries(demoShopDetails)
-    .map(([id, details]) => toShopSummary(id, details))
-    .filter((shop): shop is ShopSummary => shop !== null)
-    .filter((shop) => category === "all" || shop.category === category)
-    .filter(
-      (shop) =>
-        !needle ||
-        shop.name.toLowerCase().includes(needle) ||
-        shop.categoryLabel.toLowerCase().includes(needle),
-    )
+  const conditions: SQL[] = [eq(shops.isActive, true)];
+
+  if (category !== "all") {
+    conditions.push(eq(shops.category, category));
+  }
+
+  if (query) {
+    conditions.push(ilike(shops.name, `%${query}%`));
+  }
+
+  const allShops = await db
+    .select({
+      id: shops.id,
+      name: shops.name,
+      category: shops.category,
+      isApproved: shops.isApproved,
+    })
+    .from(shops)
+    .where(and(...conditions));
+
+  const listingsPerShop = await db
+    .select({
+      shopId: listings.shopId,
+      count: count(),
+    })
+    .from(listings)
+    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`))
+    .groupBy(listings.shopId);
+
+  const countsMap = new Map<string, number>();
+  for (const row of listingsPerShop) {
+    countsMap.set(row.shopId, Number(row.count));
+  }
+
+  return allShops
+    .map((shop) => toShopSummary(shop, countsMap.get(shop.id) ?? 0))
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
-function getDemoShopProfile(shopId: string): ShopProfileData | undefined {
-  const shop = shops[shopId];
-  const details = demoShopDetails[shopId];
+async function getShopProfileFromDb(shopId: string): Promise<ShopProfileData | undefined> {
+  if (!isUuid(shopId)) return undefined;
 
-  if (!shop || !details) return undefined;
+  const db = getDb();
 
-  const listings = foodListings.filter(
-    (listing) => listing.shopId === shopId && !isSoldOut(listing),
-  );
+  const shop = await db
+    .select({
+      id: shops.id,
+      name: shops.name,
+      category: shops.category,
+      isApproved: shops.isApproved,
+      address: shops.address,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  if (shop.length === 0) return undefined;
+
+  const shopListings = await getListingsForShop(shopId);
 
   return {
-    id: shop.id,
-    name: shop.name,
-    category: categoryLabel(shop.category),
-    approved: details.approved,
-    mealsRescued: details.mealsRescued,
-    address: shop.address,
-    distance: formatDistance(details.distanceMeters),
-    listings,
+    id: shop[0].id,
+    name: shop[0].name,
+    category: shop[0].category,
+    approved: shop[0].isApproved,
+    mealsRescued: 0,
+    address: shop[0].address,
+    distance: formatDistance(0),
+    listings: shopListings,
   };
 }
 
-/**
- * The only shop data source used by buyer pages.
- * Swap these two methods for backend calls when the APIs are available.
- */
+/** The only shop data source used by buyer pages. */
 export const shopRepository = {
   async list(filters: ShopFilters = { query: "", category: "all" }) {
-    return listDemoShops(filters);
+    return listShopsFromDb(filters);
   },
   async getProfile(shopId: string) {
-    return getDemoShopProfile(shopId);
+    return getShopProfileFromDb(shopId);
   },
 };
 
-/** Shop IDs with demo profile data, used for static generation. */
-export const demoShopIds = Object.keys(demoShopDetails);
+/** Shop IDs with profile data, used for static generation. */
+export const demoShopIds: string[] = [];

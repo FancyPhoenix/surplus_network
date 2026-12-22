@@ -19,7 +19,7 @@ import { findFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
 export async function generateMetadata({
   params,
 }: PageProps<"/food/[id]">): Promise<Metadata> {
-  const listing = findFoodById((await params).id);
+  const listing = await findFoodById((await params).id);
   return {
     title: `${listing ? listing.name : "Food not found"} | Surplus Network`,
   };
@@ -28,11 +28,11 @@ export async function generateMetadata({
 export default async function FoodDetailPage({
   params,
 }: PageProps<"/food/[id]">) {
-  const listing = findFoodById((await params).id);
+  const listing = await findFoodById((await params).id);
   if (!listing) notFound();
 
   if (isSoldOut(listing)) {
-    const similar = findSimilarFood(listing, 3);
+    const similar = await findSimilarFood(listing.id, 3);
 
     return (
       <div className="flex flex-col gap-4 lg:gap-5">

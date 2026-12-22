@@ -11,7 +11,7 @@ import {
   shopTypes,
   SHOP_PHOTO_ACCEPT,
   type ShopTypeSlug,
-} from "@/lib/seller/shop";
+} from "@/lib/seller/form-shared";
 import { ShopLocation } from "./shop-location";
 
 const focusClasses =

@@ -1,143 +1,138 @@
+/**
+ * Server-only backend for editing listings.
+ *
+ * Client-safe contracts live in `form-shared.ts`.
+ */
+
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { listings, shops } from "@/db/schema";
+import { isUuid } from "@/lib/api/validation";
+import { getCurrentShopId } from "./context";
 import {
   formatKs,
-  parseKs,
   postFoodDemo,
   type AllergenSlug,
+  type EditFoodInput,
+  type SellerEditFood,
   type SellingType,
-} from "./post-food";
-import { getShopOwnerHome, type SellerListing } from "./shop-owner-home";
+} from "./form-shared";
 
-export {
-  allergenOptions,
-  FOOD_PHOTO_ACCEPT,
-  formatKs,
-  isAllergen,
-  isFoodPhoto,
-  postFoodDemo,
-} from "./post-food";
-export type { AllergenSlug, SellingType } from "./post-food";
-
-/** One listing, shaped for the Figma "Seller · Edit food" form. */
-export type SellerEditFood = {
-  id: string;
-  shopName: string;
-  approvalLabel: string;
-  statusLine: string;
-  name: string;
-  kind: SellingType;
-  normalPrice: string;
-  yourPrice: string;
-  quantity: number;
-  quantityLabel: string;
-  pickupTime: string;
-  allergens: AllergenSlug[];
-  otherAllergens: string;
-  description: string;
-  safeToEat: boolean;
-};
-
-export type EditFoodState = {
-  status: "idle" | "saved" | "error";
-  listingId?: string;
-  kind?: SellingType;
-  field?:
-    | "photo"
-    | "name"
-    | "normalPrice"
-    | "yourPrice"
-    | "safeToEat"
-    | "quantity"
-    | "pickupTime"
-    | "allergens";
-  message?: string;
-};
-
-export const initialEditFoodState: EditFoodState = { status: "idle" };
-
-const editFoodNames: Record<string, string> = {
-  "chicken-puff-pastry-box": postFoodDemo.discount.name,
-};
-
-function statusLineFor(listing: SellerListing): string {
-  const status =
-    listing.status === "live"
-      ? "Live now"
-      : listing.statusLabel === "Last one"
-        ? "Last one"
-        : listing.statusLabel;
-  return `${status} · ${listing.quantity} left · ${listing.updatedLabel}`;
-}
-
-function pickupTimeFor(listing: SellerListing): string {
-  return listing.pickupUntil.replace(/^Pick up until\s*/i, "Today, ");
-}
-
-/**
- * Looks up a seller listing for the edit screen. Real data should come from a
- * listings API keyed by id; this reads the same example boundary as the home
- * screen so every visible "Edit" button resolves.
- */
-export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood | null> {
-  const home = await getShopOwnerHome();
-  const candidates = [home.attentionListing, ...home.liveListings].filter(
-    (listing): listing is SellerListing => Boolean(listing),
-  );
-  const listing = candidates.find((item) => item.id === id);
-  if (!listing) return null;
-
-  const normalPrice = formatKs(listing.originalPriceLabel ?? "");
-  const yourPrice = formatKs(listing.priceLabel ?? "");
-
-  return {
-    id: listing.id,
-    shopName: home.shopName,
-    approvalLabel: home.approvalLabel,
-    statusLine: statusLineFor(listing),
-    name: editFoodNames[listing.id] ?? listing.name,
-    kind: listing.kind,
-    normalPrice: listing.kind === "discount" ? normalPrice : "",
-    yourPrice: listing.kind === "discount" ? yourPrice : "",
-    quantity: listing.quantity,
-    quantityLabel: postFoodDemo[listing.kind].quantityLabel,
-    pickupTime: pickupTimeFor(listing),
-    allergens: [...postFoodDemo.allergens],
-    otherAllergens: "",
-    description: "",
-    safeToEat: listing.kind === "free",
-  };
-}
-
-export type EditFoodInput = {
-  id: string;
-  kind: SellingType;
-  name: string;
-  photoName?: string;
-  normalPrice?: number;
-  yourPrice?: number;
-  safeToEat?: boolean;
-  quantity: number;
-  quantityLabel: string;
-  pickupTime: string;
-  allergens: AllergenSlug[];
-  otherAllergens?: string;
-  description?: string;
-};
+export * from "./form-shared";
 
 type EditFoodResult = { ok: true } | { ok: false; message: string };
 
-/** Placeholder backend for editing a listing. */
+/** One listing, shaped for the "Edit food" form. */
+export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood | null> {
+  if (!isUuid(id)) return null;
+
+  const shopId = await getCurrentShopId();
+  if (!shopId) return null;
+
+  const db = getDb();
+  const found = await db
+    .select()
+    .from(listings)
+    .where(and(eq(listings.id, id), eq(listings.shopId, shopId)))
+    .limit(1);
+
+  if (found.length === 0) return null;
+  const listing = found[0];
+
+  const shop = await db
+    .select({ name: shops.name })
+    .from(shops)
+    .where(eq(shops.id, listing.shopId))
+    .limit(1);
+
+  const kind = listing.kind as SellingType;
+  const isDiscount = kind === "discount";
+  const quantity = Number(listing.quantityLeft);
+
+  return {
+    id: listing.id,
+    shopName: shop[0]?.name ?? "",
+    approvalLabel: listing.status === "available" ? "Live" : "Ended",
+    statusLine: `${quantity} left`,
+    name: listing.name,
+    kind,
+    normalPrice: isDiscount && listing.originalPrice ? formatKs(listing.originalPrice) : "",
+    yourPrice: isDiscount && listing.price ? formatKs(listing.price) : "",
+    quantity,
+    quantityLabel: postFoodDemo[kind].quantityLabel,
+    pickupTime: new Date(listing.pickupUntil).toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    allergens: (listing.allergens ?? []) as AllergenSlug[],
+    otherAllergens: "",
+    description: listing.description ?? "",
+    safeToEat: !isDiscount && listing.safeToEat,
+  };
+}
+
+/** Backend for editing a listing. */
 export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult> {
-  void input;
-  // TODO: PATCH /api/seller/listings/:id and upload a new photo only when changed.
+  if (!isUuid(input.id)) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+
+  const shopId = await getCurrentShopId();
+  if (!shopId) return { ok: false, message: "No shop found." };
+
+  const db = getDb();
+  const isDiscount = input.kind === "discount";
+  const pickupUntil = new Date(input.pickupTime);
+
+  if (Number.isNaN(pickupUntil.getTime())) {
+    return { ok: false, message: "Choose a valid pick-up time." };
+  }
+
+  const result = await db
+    .update(listings)
+    .set({
+      name: input.name,
+      kind: input.kind,
+      price: isDiscount ? String(input.yourPrice ?? 0) : null,
+      originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
+      quantityAvailable: input.quantity,
+      quantityLeft: input.quantity,
+      status: "available",
+      pickupUntil,
+      allergens: input.allergens,
+      description: input.description ?? null,
+      safeToEat: !isDiscount && (input.safeToEat ?? false),
+    })
+    .where(and(eq(listings.id, input.id), eq(listings.shopId, shopId)))
+    .returning({ id: listings.id });
+
+  if (result.length === 0) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+
   return { ok: true };
 }
 
-/** Placeholder backend for deleting a listing. */
+/** Backend for deleting a listing. */
 export async function deleteFoodListing(id: string): Promise<EditFoodResult> {
-  void id;
-  // TODO: DELETE /api/seller/listings/:id.
+  if (!isUuid(id)) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+
+  const shopId = await getCurrentShopId();
+  if (!shopId) return { ok: false, message: "No shop found." };
+
+  const db = getDb();
+  const result = await db
+    .delete(listings)
+    .where(and(eq(listings.id, id), eq(listings.shopId, shopId)))
+    .returning({ id: listings.id });
+
+  if (result.length === 0) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+
   return { ok: true };
 }
-
-/** Digits only, used by the server action when validating prices. */
-export { parseKs };

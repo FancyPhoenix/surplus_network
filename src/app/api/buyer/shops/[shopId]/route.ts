@@ -1,0 +1,49 @@
+import { getDb } from "@/db";
+import { shops, listings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { isUuid, jsonError } from "@/lib/api/validation";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ shopId: string }> },
+) {
+  const { shopId } = await params;
+  if (!isUuid(shopId)) return jsonError("Invalid shop id.");
+
+  const db = getDb();
+  const shop = await db
+    .select({
+      id: shops.id,
+      name: shops.name,
+      category: shops.category,
+      isApproved: shops.isApproved,
+      address: shops.address,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  if (shop.length === 0) {
+    return jsonError("Shop not found", 404);
+  }
+
+  const shopListings = await db
+    .select()
+    .from(listings)
+    .where(eq(listings.shopId, shopId));
+
+  return Response.json(
+    {
+      id: shop[0].id,
+      name: shop[0].name,
+      category: shop[0].category,
+      approved: shop[0].isApproved,
+      address: shop[0].address,
+      listings: shopListings,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

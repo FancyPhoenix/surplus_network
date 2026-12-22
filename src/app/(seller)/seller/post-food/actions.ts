@@ -7,6 +7,7 @@ import {
   postFood,
   type PostFoodState,
 } from "@/lib/seller/post-food";
+import { getCurrentShopId } from "@/lib/seller/context";
 
 function fieldError(
   field: NonNullable<PostFoodState["field"]>,
@@ -60,7 +61,13 @@ export async function submitPostFood(
   const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
 
+  const shopId = await getCurrentShopId();
+  if (!shopId) {
+    return { status: "error", message: "No shop found. Register a shop first." };
+  }
+
   const result = await postFood({
+    shopId,
     kind,
     name,
     photoName: photoFile.name,

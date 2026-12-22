@@ -1,87 +1,50 @@
-/** Shop types from the Figma "Register shop" chips. */
-export const shopTypes = [
-  { slug: "bakery", label: "Bakery" },
-  { slug: "restaurant", label: "Restaurant" },
-  { slug: "mini-mart", label: "Mini mart" },
-  { slug: "tea-shop", label: "Tea shop" },
-  { slug: "cake-shop", label: "Cake shop" },
-  { slug: "market-seller", label: "Market seller" },
-  { slug: "other", label: "Other" },
-] as const;
+/**
+ * Server-only backend for shop registration.
+ *
+ * Client-safe contracts live in `form-shared.ts`.
+ */
 
-export type ShopTypeSlug = (typeof shopTypes)[number]["slug"];
+import { getDb } from "@/db";
+import { shops, profiles } from "@/db/schema";
+import type { RegisterShopInput } from "./form-shared";
 
-/** Photo constraints shared by the file input and the server action. */
-const SHOP_PHOTO_MIME_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-] as const;
-const SHOP_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jpe", ".png", ".webp"] as const;
-
-export const SHOP_PHOTO_ACCEPT = [
-  ...SHOP_PHOTO_MIME_TYPES,
-  ...SHOP_PHOTO_EXTENSIONS,
-].join(",");
-export const SHOP_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-
-const shopPhotoMimeTypes: ReadonlySet<string> = new Set(SHOP_PHOTO_MIME_TYPES);
-const shopPhotoExtensions: readonly string[] = SHOP_PHOTO_EXTENSIONS;
-
-export function isShopPhoto(file: File): boolean {
-  if (file.size === 0 || file.size > SHOP_PHOTO_MAX_BYTES) return false;
-
-  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
-  if (shopPhotoMimeTypes.has(file.type.toLowerCase())) return true;
-
-  // Some browsers leave type empty; allow the extension only in that case.
-  return file.type === "" && shopPhotoExtensions.includes(extension);
-}
-
-export function isShopType(value: unknown): value is ShopTypeSlug {
-  return shopTypes.some((type) => type.slug === value);
-}
-
-/** Form state shared by the server action and the client form. */
-export type RegisterShopState = {
-  status: "idle" | "submitted" | "error";
-  shopId?: string;
-  field?: "shopName" | "shopType" | "address" | "shopPhoto" | "phone";
-  message?: string;
-};
-
-export const initialRegisterShopState: RegisterShopState = { status: "idle" };
-
-/** Example values from the design; real shop data will replace them later. */
-export const registerShopDemo = {
-  shopName: "Shwe Bakery",
-  address: "No. 12, Hanthawaddy Road, Sanchaung Township, Yangon",
-  phonePlaceholder: "9 xxx xxx xxx",
-};
-
-export type RegisterShopInput = {
-  shopName: string;
-  shopType: ShopTypeSlug;
-  address: string;
-  phone: string;
-  photoName: string;
-  latitude?: number;
-  longitude?: number;
-};
+export * from "./form-shared";
 
 type RegisterResult = { ok: true; shopId: string } | { ok: false; message: string };
 
-/**
- * Placeholder backend for shop registration.
- *
- * Replace the body with the shops API call (and upload `photoName` to object
- * storage) once the backend is ready. The action and UI depend only on this
- * contract, so they need no changes then.
- */
+/** Creates a profile and its shop. New shops start unapproved. */
 export async function registerShop(input: RegisterShopInput): Promise<RegisterResult> {
-  // TODO: POST the shop to the backend and store the photo and location.
-  void input;
+  const db = getDb();
 
-  return { ok: true, shopId: "demo-shop" };
+  const [profile] = await db
+    .insert(profiles)
+    .values({ displayName: input.shopName, phone: input.phone })
+    .returning({ id: profiles.id });
+
+  if (!profile) {
+    return { ok: false, message: "Failed to create profile." };
+  }
+
+  const [shop] = await db
+    .insert(shops)
+    .values({
+      createdBy: profile.id,
+      name: input.shopName,
+      category: input.shopType,
+      currency: "MMK",
+      address: input.address,
+      phone: input.phone,
+      photoUrl: input.photoName,
+      latitude: input.latitude !== undefined ? String(input.latitude) : null,
+      longitude: input.longitude !== undefined ? String(input.longitude) : null,
+      isActive: true,
+      isApproved: false,
+    })
+    .returning({ id: shops.id });
+
+  if (!shop) {
+    return { ok: false, message: "Failed to create shop." };
+  }
+
+  return { ok: true, shopId: shop.id };
 }

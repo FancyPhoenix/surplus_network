@@ -14,6 +14,7 @@ const expectedTables = [
   "orders",
   "order_items",
   "reviews",
+  "reports",
 ] as const;
 
 export async function GET() {

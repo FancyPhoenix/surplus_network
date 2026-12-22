@@ -9,7 +9,7 @@ import { formatKyat } from "@/lib/format";
 export async function generateMetadata({
   params,
 }: PageProps<"/food/[id]/report">): Promise<Metadata> {
-  const listing = findFoodById((await params).id);
+  const listing = await findFoodById((await params).id);
   return {
     title: `${listing ? `Report ${listing.name}` : "Food not found"} | Surplus Network`,
   };
@@ -19,7 +19,7 @@ export async function generateMetadata({
 export default async function ReportPage({
   params,
 }: PageProps<"/food/[id]/report">) {
-  const listing = findFoodById((await params).id);
+  const listing = await findFoodById((await params).id);
   if (!listing) notFound();
 
   const shop = shopFor(listing);

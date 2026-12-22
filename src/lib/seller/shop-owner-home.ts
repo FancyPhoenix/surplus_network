@@ -1,3 +1,9 @@
+import { getDb } from "@/db";
+import { shops, listings } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { isUuid } from "@/lib/api/validation";
+import { getCurrentShopId } from "./context";
+
 export type ListingKind = "discount" | "free";
 export type ListingStatus = "live" | "hidden" | "last-one";
 export type ShopApprovalStatus = "approved" | "pending";
@@ -8,11 +14,6 @@ export type ListingNotice = {
   detail: string;
 };
 
-/**
- * One listing in the seller's manage list.
- * The status pill, price row, notice, stock stepper and footer are all driven
- * by these fields, so replacing the example data needs no component changes.
- */
 export type SellerListing = {
   id: string;
   name: string;
@@ -28,7 +29,6 @@ export type SellerListing = {
   notice?: ListingNotice;
 };
 
-/** A listing that is sold out or whose pick-up window has ended. */
 export type EndedListing = {
   id: string;
   name: string;
@@ -53,13 +53,6 @@ export type PendingApproval = {
   emptyDetail: string;
 };
 
-/**
- * Everything the shop-owner home needs from the backend.
- *
- * The Figma approved and pending-approval screens share a shell but show
- * different bodies; `approvalStatus` selects which one renders. All copy lives
- * here so the backend can supply real values without component changes.
- */
 export type ShopOwnerHome = {
   shopName: string;
   approvalStatus: ShopApprovalStatus;
@@ -100,161 +93,198 @@ const pendingApproval: PendingApproval = {
   emptyDetail: "Your live listings will show here.",
 };
 
-/**
- * Example values from the Figma "Shop Owner · Home" screens.
- * Replace this implementation with a shops/listings API call when the backend
- * is ready, keeping the return shape. Server components use this repository
- * directly; the HTTP entry point is `src/app/api/seller/shop-owner-home/route.ts`.
- */
+const kindLabelMap: Record<ListingKind, string> = {
+  discount: "Discount",
+  free: "Free",
+};
+
+function toSellerListing(listing: {
+  id: string;
+  name: string;
+  kind: string;
+  price: number | null | string | bigint;
+  originalPrice: number | null | string | bigint;
+  status: string;
+  quantityAvailable: number;
+  quantityLeft: number;
+  pickupUntil: Date | string;
+  updatedAt: Date | string;
+  safeToEat: boolean;
+}): SellerListing {
+  const kind = listing.kind as ListingKind;
+  const quantityLeft = Number(listing.quantityLeft);
+  const isSoldOut = quantityLeft <= 0;
+  const status = listing.status as ListingStatus;
+
+  let statusLabel: string;
+
+  if (isSoldOut) {
+    statusLabel = "Sold out";
+  } else if (quantityLeft === 1) {
+    statusLabel = "Last one";
+  } else {
+    statusLabel = "Live";
+  }
+
+  const priceLabel =
+    kind === "discount"
+      ? `${Number(listing.price || 0).toLocaleString("en-US")} Ks`
+      : "Giving away";
+  const originalPriceLabel =
+    kind === "discount" && listing.originalPrice
+      ? `${Number(listing.originalPrice).toLocaleString("en-US")} Ks`
+      : undefined;
+
+  return {
+    id: listing.id,
+    name: listing.name,
+    kind,
+    kindLabel: kindLabelMap[kind],
+    priceLabel,
+    originalPriceLabel,
+    status,
+    statusLabel,
+    quantity: quantityLeft,
+    pickupUntil: `Pick up until ${new Date(listing.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+    updatedLabel: `Updated ${new Date(listing.updatedAt).toLocaleString()}`,
+  };
+}
+
 export async function getShopOwnerHome(
   status: ShopApprovalStatus = "approved",
 ): Promise<ShopOwnerHome> {
-  if (status === "pending") {
-    return {
-      shopName: "Shwe Bakery",
-      approvalStatus: "pending",
-      approvalLabel: "Pending approval",
-      greeting: "Good evening, Shwe Bakery 👋",
-      stats: {
-        livePosts: 0,
-        itemsLeft: 0,
-        rescuedToday: 0,
-      },
-      impactLine: "Welcome! Your first rescued meal is coming soon.",
-      postCta: {
-        title: "Post extra food",
-        detail: "Available after approval and shop location",
-        disabled: true,
-      },
-      liveListings: [],
-      endedListings: [],
-      endedCount: 0,
-      pending: pendingApproval,
-    };
+  const shopId = await getCurrentShopId();
+  if (!shopId) return emptyHome(status);
+
+  const db = getDb();
+  const shop = await db
+    .select({
+      id: shops.id,
+      name: shops.name,
+      isApproved: shops.isApproved,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  if (shop.length === 0) {
+    return emptyHome(status);
   }
 
-  return {
-    shopName: "Shwe Bakery",
-    approvalStatus: "approved",
-    approvalLabel: "Approved",
-    greeting: "Good evening, Shwe Bakery 👋",
+  const shopRow = shop[0];
+  const shopName = shopRow.name;
+  const isApproved = shopRow.isApproved;
+
+  const allListings = await db
+    .select()
+    .from(listings)
+    .where(eq(listings.shopId, shopRow.id));
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const liveListingsData = allListings.filter(
+    (l) => l.status === "available" && Number(l.quantityLeft) > 0,
+  );
+  const endedListingsData = allListings.filter(
+    (l) => l.status !== "available" || Number(l.quantityLeft) <= 0,
+  );
+
+  const rescuedToday = allListings.filter(
+    (l) =>
+      l.status === "sold_out" &&
+      l.soldOutAt &&
+      new Date(l.soldOutAt) >= todayStart,
+  ).length;
+
+  const liveListings = liveListingsData.map(toSellerListing);
+  const endedListings = endedListingsData.map((l) => {
+    const kind = l.kind as ListingKind;
+    const quantityLeft = Number(l.quantityLeft);
+    const isSoldOut = quantityLeft <= 0;
+    const priceLabel =
+      kind === "discount"
+        ? `${Number(l.price || 0).toLocaleString("en-US")} Ks`
+        : "Giving away";
+    const originalPriceLabel =
+      kind === "discount" && l.originalPrice
+        ? `${Number(l.originalPrice).toLocaleString("en-US")} Ks`
+        : undefined;
+
+    return {
+      id: l.id,
+      name: l.name,
+      kind,
+      kindLabel: kindLabelMap[kind],
+      priceLabel,
+      originalPriceLabel,
+      statusLabel: (isSoldOut ? "Sold out" : "Time ended") as "Sold out" | "Time ended",
+      pickupUntil: `Pick up until ${new Date(l.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      closedLabel: isSoldOut
+        ? `Sold out at ${new Date(l.soldOutAt || l.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+        : `Ended at ${new Date(l.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${quantityLeft} not collected`,
+      actionLabel: "Post again",
+    };
+  });
+
+  const attentionListing = liveListings.find((l) => l.quantity === 1);
+
+  const totalItemsLeft = liveListings.reduce(
+    (sum, l) => sum + l.quantity,
+    0,
+  );
+
+  const home: ShopOwnerHome = {
+    shopName,
+    approvalStatus: isApproved ? "approved" : "pending",
+    approvalLabel: isApproved ? "Approved" : "Pending approval",
+    greeting: `Good evening, ${shopName} 👋`,
     stats: {
-      livePosts: 3,
-      itemsLeft: 14,
-      rescuedToday: 22,
+      livePosts: liveListings.length,
+      itemsLeft: totalItemsLeft,
+      rescuedToday,
     },
-    impactLine: "186 meals rescued since you joined — thank you!",
+    impactLine: `${rescuedToday} meals rescued today — thank you!`,
     postCta: {
       title: "Post extra food",
       detail: "Photo, price, quantity & pick-up time",
-      disabled: false,
+      disabled: !isApproved,
     },
-    needsAttention: {
+    liveListings,
+    endedListings,
+    endedCount: endedListings.length,
+  };
+
+  if (!isApproved) {
+    home.pending = pendingApproval;
+  } else if (attentionListing) {
+    home.needsAttention = {
       title: "Needs your attention",
       subtitle: "Buyers reported this item",
+    };
+    home.attentionListing = attentionListing;
+  }
+
+  return home;
+}
+
+function emptyHome(status: ShopApprovalStatus): ShopOwnerHome {
+  return {
+    shopName: "",
+    approvalStatus: status,
+    approvalLabel: status === "approved" ? "Approved" : "Pending approval",
+    greeting: "Good evening 👋",
+    stats: { livePosts: 0, itemsLeft: 0, rescuedToday: 0 },
+    impactLine: "Welcome! Your first rescued meal is coming soon.",
+    postCta: {
+      title: "Post extra food",
+      detail: "Available after approval and shop location",
+      disabled: true,
     },
-    attentionListing: {
-      id: "fried-noodle-box",
-      name: "Fried noodle box",
-      kind: "discount",
-      kindLabel: "Discount",
-      priceLabel: "1,000 Ks",
-      originalPriceLabel: "2,200 Ks",
-      status: "hidden",
-      statusLabel: "Hidden",
-      quantity: 5,
-      pickupUntil: "Pick up until 8:00 PM",
-      updatedLabel: "Updated 25 min ago",
-      notice: {
-        tone: "danger",
-        title: "Hidden from buyers · 3 reports",
-        detail: "An admin is checking this item. You will see the result here.",
-      },
-    },
-    liveListings: [
-      {
-        id: "chicken-puff-pastry-box",
-        name: "Chicken puff pastry box",
-        kind: "discount",
-        kindLabel: "Discount",
-        priceLabel: "1,500 Ks",
-        originalPriceLabel: "3,500 Ks",
-        status: "live",
-        statusLabel: "Live",
-        quantity: 4,
-        pickupUntil: "Pick up until 8:30 PM",
-        updatedLabel: "Updated 5 min ago",
-      },
-      {
-        id: "day-old-bread-loaves",
-        name: "Day-old bread loaves",
-        kind: "free",
-        kindLabel: "Free",
-        priceLabel: "Giving away",
-        status: "last-one",
-        statusLabel: "Last one",
-        quantity: 1,
-        pickupUntil: "Pick up until 7:30 PM",
-        updatedLabel: "Updated just now",
-        notice: {
-          tone: "success",
-          title: "Safe to eat — confirmed by you",
-          detail: "Buyers see “Shop confirmed safe to eat” on free food.",
-        },
-      },
-      {
-        id: "butter-cake-slices",
-        name: "Butter cake slices",
-        kind: "discount",
-        kindLabel: "Discount",
-        priceLabel: "900 Ks",
-        originalPriceLabel: "2,000 Ks",
-        status: "live",
-        statusLabel: "Live",
-        quantity: 9,
-        pickupUntil: "Pick up until 9:00 PM",
-        updatedLabel: "Updated 18 min ago",
-      },
-    ],
-    endedListings: [
-      {
-        id: "chicken-puff-pastry-box-ended",
-        name: "Chicken puff pastry box",
-        kind: "discount",
-        kindLabel: "Discount",
-        priceLabel: "1,500 Ks",
-        originalPriceLabel: "3,500 Ks",
-        statusLabel: "Sold out",
-        pickupUntil: "Pick up until 8:30 PM",
-        closedLabel: "Sold out at 7:12 PM",
-        actionLabel: "Post again",
-      },
-      {
-        id: "day-old-bread-loaves-ended",
-        name: "Day-old bread loaves",
-        kind: "free",
-        kindLabel: "Free",
-        priceLabel: "Giving away",
-        statusLabel: "Time ended",
-        pickupUntil: "Pick up until 7:30 PM",
-        closedLabel: "Ended at 7:30 PM · 1 not collected",
-        actionLabel: "Post again",
-      },
-      {
-        id: "butter-cake-slices-ended",
-        name: "Butter cake slices",
-        kind: "discount",
-        kindLabel: "Discount",
-        priceLabel: "900 Ks",
-        originalPriceLabel: "2,000 Ks",
-        statusLabel: "Sold out",
-        pickupUntil: "Pick up until 9:00 PM",
-        closedLabel: "Sold out at 6:05 PM",
-        actionLabel: "Post again",
-      },
-    ],
-    endedCount: 5,
-    pending: pendingApproval,
+    liveListings: [],
+    endedListings: [],
+    endedCount: 0,
+    ...(status === "pending" ? { pending: pendingApproval } : {}),
   };
 }
 
@@ -264,26 +294,52 @@ type QuantityResult =
 
 type SoldOutResult = { ok: true } | { ok: false; message: string };
 
-/**
- * Placeholder mutations for the stock stepper and "Mark sold out".
- * Replace the bodies with listing API calls; the actions and UI depend only on
- * these contracts, so they stay unchanged when the backend lands.
- */
 export async function updateListingQuantity(
   listingId: string,
   quantity: number,
 ): Promise<QuantityResult> {
-  // TODO: PATCH the new quantity to the listings API for this shop.
-  if (!listingId || !Number.isInteger(quantity) || quantity < 0 || quantity > 99) {
+  if (!isUuid(listingId)) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 99) {
     return { ok: false, message: "Quantity must be between 0 and 99." };
+  }
+
+  const shopId = await getCurrentShopId();
+  if (!shopId) return { ok: false, message: "No shop found." };
+
+  const db = getDb();
+  const updated = await db
+    .update(listings)
+    .set({ quantityLeft: quantity, quantityAvailable: quantity })
+    .where(and(eq(listings.id, listingId), eq(listings.shopId, shopId)))
+    .returning({ id: listings.id });
+
+  if (updated.length === 0) {
+    return { ok: false, message: "This post no longer exists." };
   }
 
   return { ok: true, quantity };
 }
 
 export async function markListingSoldOut(listingId: string): Promise<SoldOutResult> {
-  // TODO: POST a "sold out" update to the listings API for this shop.
-  if (!listingId) return { ok: false, message: "This post no longer exists." };
+  if (!isUuid(listingId)) {
+    return { ok: false, message: "This post no longer exists." };
+  }
+
+  const shopId = await getCurrentShopId();
+  if (!shopId) return { ok: false, message: "No shop found." };
+
+  const db = getDb();
+  const updated = await db
+    .update(listings)
+    .set({ status: "sold_out", soldOutAt: new Date(), quantityLeft: 0 })
+    .where(and(eq(listings.id, listingId), eq(listings.shopId, shopId)))
+    .returning({ id: listings.id });
+
+  if (updated.length === 0) {
+    return { ok: false, message: "This post no longer exists." };
+  }
 
   return { ok: true };
 }

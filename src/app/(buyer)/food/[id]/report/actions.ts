@@ -1,6 +1,9 @@
 "use server";
 
 import { findFoodById } from "@/lib/buyer/food";
+import { getDb } from "@/db";
+import { reports } from "@/db/schema";
+import { getCurrentBuyerId } from "@/lib/buyer/context";
 import {
   isReportReason,
   REPORT_DETAILS_MAX,
@@ -8,16 +11,15 @@ import {
 } from "@/lib/buyer/report";
 
 /**
- * Checks a report and accepts it.
- * There is no sign-in or reports table yet: once they exist, check the buyer's
- * session here and save the report instead of only validating it.
+ * Validates and saves a report to the database.
  */
 export async function submitReport(
   foodId: string,
   _previous: ReportState,
   formData: FormData,
 ): Promise<ReportState> {
-  if (!findFoodById(foodId)) {
+  const listing = await findFoodById(foodId);
+  if (!listing) {
     return { status: "error", message: "This post no longer exists." };
   }
 
@@ -45,6 +47,19 @@ export async function submitReport(
       message: `Keep it under ${REPORT_DETAILS_MAX} characters.`,
     };
   }
+
+  const buyerId = await getCurrentBuyerId();
+  if (!buyerId) {
+    return { status: "error", message: "Buyer profile not found." };
+  }
+
+  const db = getDb();
+  await db.insert(reports).values({
+    listingId: listing.id,
+    reporterId: buyerId,
+    reason: reason as string,
+    details: details || null,
+  });
 
   return { status: "sent" };
 }

@@ -1,4 +1,7 @@
-import { getShopOwnerHome } from "./shop-owner-home";
+import { getDb } from "@/db";
+import { shops, listings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { getCurrentShopId } from "./context";
 
 export type SellerProfile = {
   shopName: string;
@@ -13,26 +16,83 @@ export type SellerProfile = {
 };
 
 /**
- * Example seller profile values from the Figma "Seller · Profile" screens.
- *
- * TODO: replace with the signed-in seller/shop profile from the backend/auth
- * layer. This currently derives shop stats from the demo shop home boundary so
- * the profile and home stay consistent until real data exists.
+ * Seller profile values from the database.
  */
 export async function getSellerProfile(): Promise<SellerProfile> {
-  const shop = await getShopOwnerHome("approved");
+  const shopId = await getCurrentShopId();
+  if (!shopId) {
+    return {
+      shopName: "",
+      approvalLabel: "Not approved",
+      approvedOnLabel: "",
+      impactLine: "No meals rescued yet.",
+      mealsRescued: 0,
+      livePosts: 0,
+      itemsLeft: 0,
+      email: "",
+      shopPreviewHref: "/",
+    };
+  }
+
+  const db = getDb();
+  const shop = await db
+    .select({
+      id: shops.id,
+      name: shops.name,
+      isApproved: shops.isApproved,
+      createdAt: shops.createdAt,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+
+  if (shop.length === 0) {
+    return {
+      shopName: "",
+      approvalLabel: "Not approved",
+      approvedOnLabel: "",
+      impactLine: "No meals rescued yet.",
+      mealsRescued: 0,
+      livePosts: 0,
+      itemsLeft: 0,
+      email: "",
+      shopPreviewHref: "/",
+    };
+  }
+
+  const s = shop[0];
+  const approvedOn = s.createdAt
+    ? new Date(s.createdAt).toLocaleDateString()
+    : "";
+
+  const shopListings = await db
+    .select({
+      id: listings.id,
+      quantityLeft: listings.quantityLeft,
+      status: listings.status,
+    })
+    .from(listings)
+    .where(eq(listings.shopId, s.id));
+
+  const livePosts = shopListings.filter(
+    (l) => l.status === "available" && Number(l.quantityLeft) > 0,
+  ).length;
+  const itemsLeft = shopListings.reduce(
+    (sum: number, l) => sum + Number(l.quantityLeft),
+    0,
+  );
 
   return {
-    shopName: shop.shopName,
-    approvalLabel: "Approved shop",
-    approvedOnLabel: "You can post food. Approved on 10 Dec 2026.",
-    impactLine: "186 meals rescued since you joined",
-    mealsRescued: 186,
-    livePosts: shop.stats.livePosts,
-    itemsLeft: shop.stats.itemsLeft,
-    // TODO: read the real account email from the signed-in seller session.
-    email: "shwebakery@gmail.com",
-    // TODO: use the signed-in shop's public slug.
-    shopPreviewHref: "/shops/shwe-bakery",
+    shopName: s.name,
+    approvalLabel: s.isApproved ? "Approved shop" : "Pending approval",
+    approvedOnLabel: approvedOn
+      ? `You can post food. Approved on ${approvedOn}.`
+      : "You can post food.",
+    impactLine: `${itemsLeft} items left across ${livePosts} live posts`,
+    mealsRescued: 0,
+    livePosts,
+    itemsLeft,
+    email: "",
+    shopPreviewHref: `/shops/${s.id}`,
   };
 }

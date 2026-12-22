@@ -9,7 +9,7 @@ import {
   SHOP_PHOTO_ACCEPT,
   shopTypes,
   type ShopTypeSlug,
-} from "@/lib/seller/edit-shop-details";
+} from "@/lib/seller/form-shared";
 
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";

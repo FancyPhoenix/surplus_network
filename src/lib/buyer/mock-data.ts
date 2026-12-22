@@ -84,6 +84,12 @@ export const shops: Record<string, Shop> = {
   },
 };
 
+export type FoodShop = {
+  name: string;
+  category: string;
+  address: string;
+};
+
 export type FoodListing = {
   id: string;
   shopId: keyof typeof shops;
@@ -99,6 +105,8 @@ export type FoodListing = {
   allergens: string[];
   /** Set once the last item is taken. */
   soldOutAt: string | null;
+  /** Attached by the DB loaders so cards and detail pages can show the shop. */
+  shop?: FoodShop;
 };
 
 export const foodListings: FoodListing[] = [

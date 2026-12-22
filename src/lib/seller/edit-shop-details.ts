@@ -1,44 +1,42 @@
-import type { ShopTypeSlug } from "./shop";
+/**
+ * Server-only backend for editing shop details.
+ *
+ * Client-safe contracts live in `form-shared.ts`.
+ */
 
-export { shopTypes, SHOP_PHOTO_ACCEPT, isShopPhoto, isShopType } from "./shop";
-export type { ShopTypeSlug } from "./shop";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { shops } from "@/db/schema";
+import type { EditShopDetailsInput } from "./form-shared";
 
-export type EditShopDetailsState = {
-  status: "idle" | "submitted" | "error";
-  field?: "shopName" | "shopType" | "address" | "shopPhoto" | "phone";
-  message?: string;
-};
-
-export const initialEditShopDetailsState: EditShopDetailsState = { status: "idle" };
-
-/** Example values from the Figma "Seller · Edit shop details" screens. */
-export const editShopDetailsDemo = {
-  shopName: "Shwe Bakery",
-  shopType: "bakery" as ShopTypeSlug,
-  address: "No. 12, Hanthawaddy Road, Sanchaung Township, Yangon",
-  phone: "9 7xx xxx 654",
-  photoLabel: "Shop photo",
-};
-
-export type EditShopDetailsInput = {
-  shopName: string;
-  shopType: ShopTypeSlug;
-  address: string;
-  phone: string;
-  photoName?: string;
-};
+export * from "./form-shared";
 
 type EditShopDetailsResult = { ok: true } | { ok: false; message: string };
 
-/**
- * Placeholder backend for editing shop details.
- *
- * TODO: PATCH the signed-in shop and upload a new photo only when changed.
- * Name/photo changes may require admin review; the UI copy already reflects this.
- */
+/** Updates the shop identified by the seller session's shop id. */
 export async function saveShopDetails(
   input: EditShopDetailsInput,
 ): Promise<EditShopDetailsResult> {
-  void input;
+  if (!input.shopId) {
+    return { ok: false, message: "No shop found. Register a shop first." };
+  }
+
+  const db = getDb();
+  const result = await db
+    .update(shops)
+    .set({
+      name: input.shopName,
+      category: input.shopType,
+      address: input.address,
+      phone: input.phone,
+      ...(input.photoName ? { photoUrl: input.photoName } : {}),
+    })
+    .where(eq(shops.id, input.shopId))
+    .returning({ id: shops.id });
+
+  if (result.length === 0) {
+    return { ok: false, message: "Shop not found." };
+  }
+
   return { ok: true };
 }

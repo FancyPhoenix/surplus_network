@@ -11,7 +11,7 @@ import {
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const filters = parseFoodFilters(await searchParams);
-  const listings = findNearbyFood(filters);
+  const listings = await findNearbyFood(filters);
 
   // Keep the active tab and category when searching.
   const keepParams: Record<string, string> = {};
@@ -23,7 +23,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <HomeHero query={filters.query} keepParams={keepParams} />
 
       <div className="flex flex-col gap-4 lg:gap-6">
-        <HomeFilters filters={filters} counts={availableCounts(filters)} />
+        <HomeFilters filters={filters} counts={await availableCounts(filters)} />
 
         <section aria-labelledby="nearby-food" className="flex flex-col gap-4 lg:gap-6">
           <div className="flex items-end justify-between gap-4">
