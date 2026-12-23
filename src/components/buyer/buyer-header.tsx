@@ -1,9 +1,12 @@
 import { MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { getHeaderInitials } from "@/lib/buyer/profile";
 import { BuyerNavigation } from "./buyer-navigation";
 
-export function BuyerHeader() {
+export async function BuyerHeader() {
+  const initials = await getHeaderInitials();
+
   return (
     <header className="border-b border-ink-200 bg-white">
       <div className="page-container flex flex-wrap items-center gap-x-3 gap-y-2 py-4 max-lg:justify-between">
@@ -21,7 +24,7 @@ export function BuyerHeader() {
           <MapPin aria-hidden="true" size={16} className="text-brand-600" />
           Sanchaung, Yangon
         </span>
-        <BuyerNavigation />
+        <BuyerNavigation initials={initials} />
       </div>
     </header>
   );

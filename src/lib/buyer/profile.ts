@@ -1,6 +1,7 @@
 import { and, count, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { orders, profiles } from "@/db/schema";
+import { auth } from "@/lib/auth/server";
 import { getCurrentBuyerEmail, getCurrentBuyerId } from "./context";
 
 /**
@@ -18,7 +19,7 @@ export type BuyerProfile = {
   savedThisMonthKyats: number;
 };
 
-function initialsFor(name: string, email: string): string {
+export function initialsFor(name: string, email: string): string {
   const source = name.trim() || email.trim();
   if (!source) return "?";
   const parts = source
@@ -26,6 +27,29 @@ function initialsFor(name: string, email: string): string {
     .filter(Boolean)
     .slice(0, 2);
   return parts.map((part) => part[0]!.toUpperCase()).join("") || "?";
+}
+
+/**
+ * Initials for the header avatar, or null when signed out. Reads the profile
+ * name (falling back to the login email) without creating a profile, since it
+ * runs on every buyer page.
+ */
+export async function getHeaderInitials(): Promise<string | null> {
+  try {
+    const { data: session } = await auth.getSession();
+    const user = session?.user;
+    if (!user?.id) return null;
+
+    const [profile] = await getDb()
+      .select({ displayName: profiles.displayName })
+      .from(profiles)
+      .where(eq(profiles.id, user.id))
+      .limit(1);
+
+    return initialsFor(profile?.displayName || user.name || "", user.email ?? "");
+  } catch {
+    return null;
+  }
 }
 
 /** Single read boundary for the signed-in buyer's profile. */
