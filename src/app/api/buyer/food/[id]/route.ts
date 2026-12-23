@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
-import { listings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { listings, shops } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
 
 export const dynamic = "force-dynamic";
@@ -15,16 +15,23 @@ export async function GET(
 
   const db = getDb();
   const listing = await db
-    .select()
+    .select({ listing: listings })
     .from(listings)
-    .where(eq(listings.id, id))
+    .innerJoin(shops, eq(listings.shopId, shops.id))
+    .where(
+      and(
+        eq(listings.id, id),
+        eq(listings.status, "available"),
+        eq(shops.isApproved, true),
+      ),
+    )
     .limit(1);
 
   if (listing.length === 0) {
     return jsonError("Food not found", 404);
   }
 
-  return Response.json(listing[0], {
+  return Response.json(listing[0].listing, {
     headers: { "Cache-Control": "no-store" },
   });
 }

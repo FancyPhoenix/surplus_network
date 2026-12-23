@@ -1,3 +1,7 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { shops } from "@/db/schema";
+import { getCurrentShopId } from "./context";
 import { getSellerProfile, type SellerProfile } from "./profile";
 
 export type SellerShopLocation = {
@@ -31,12 +35,36 @@ export type SellerProfilePageData = SellerProfile;
  */
 export async function getSellerShopLocation(): Promise<SellerShopLocation> {
   const profile = await getSellerProfile();
+  const shopId = await getCurrentShopId();
+
+  let saved = false;
+  let setOnLabel = "Not set yet";
+
+  if (shopId) {
+    const db = getDb();
+    const shop = await db
+      .select({ latitude: shops.latitude, longitude: shops.longitude, updatedAt: shops.updatedAt })
+      .from(shops)
+      .where(eq(shops.id, shopId))
+      .limit(1);
+
+    const row = shop[0];
+    if (row?.latitude !== null && row?.longitude !== null) {
+      saved = true;
+      setOnLabel = `Set on ${new Date(row.updatedAt).toLocaleDateString("en-US", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })}`;
+    }
+  }
+
   return {
     shopName: profile.shopName,
     approvalLabel: profile.approvalLabel.replace(" shop", ""),
-    saved: true,
-    setOnLabel: "Set on 12 Dec 2026 from inside your shop",
-    buttonLabel: "I’m at my shop — update location",
+    saved,
+    setOnLabel,
+    buttonLabel: "I'm at my shop — update location",
     note: "Only update this while at your shop. Buyers use it for distance and Google Maps directions.",
   };
 }
@@ -46,11 +74,15 @@ export async function getSellerTerms(): Promise<SellerTerms> {
   return {
     shopName: profile.shopName,
     approvalLabel: profile.approvalLabel.replace(" shop", ""),
-    lastUpdatedLabel: "Last updated: [date]",
+    lastUpdatedLabel: `Last updated: ${new Date().toLocaleDateString("en-US", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    })}`,
     sections: [
       {
         title: "Using the app",
-        body: "Shops post food; buyers collect and pay at the shop. We don’t sell food or take payments.",
+        body: "Shops post food; buyers collect and pay at the shop. We don't sell food or take payments.",
       },
       {
         title: "Food safety",
@@ -65,6 +97,6 @@ export async function getSellerTerms(): Promise<SellerTerms> {
         body: "False or abusive reports may lead to your account being limited.",
       },
     ],
-    note: "Placeholder text — replace with your real terms and privacy policy before launch.",
+    note: "By registering a shop you agree to these terms and the privacy policy.",
   };
 }

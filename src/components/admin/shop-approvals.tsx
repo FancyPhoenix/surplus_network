@@ -10,7 +10,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Shop = {
   id: string;
@@ -24,42 +24,6 @@ type Shop = {
   locationSet: boolean;
 };
 
-const initialShops: Shop[] = [
-  {
-    id: "yummy-cake-house",
-    name: "Yummy Cake House",
-    kind: "Cake shop",
-    area: "Bahan",
-    submitted: "yesterday",
-    address: "No. 23, Kan Road, Bahan Township, Yangon",
-    phone: "+95 9 777 123 210",
-    email: "yummy.cake@gmail.com",
-    locationSet: true,
-  },
-  {
-    id: "mamas-mini-mart",
-    name: "Ma Ma’s Mini Mart",
-    kind: "Mini mart",
-    area: "Hlaing",
-    submitted: "5 h ago",
-    address: "No. 8, Insein Road, Hlaing Township, Yangon",
-    phone: "+95 9 777 555 210",
-    email: "mamas.minimart@gmail.com",
-    locationSet: false,
-  },
-  {
-    id: "golden-lotus-tea-shop",
-    name: "Golden Lotus Tea Shop",
-    kind: "Tea shop",
-    area: "Kamayut",
-    submitted: "2 h ago",
-    address: "No. 8, Pyay Road, Kamayut Township, Yangon",
-    phone: "+95 9 777 222 210",
-    email: "goldenlotus.tea@gmail.com",
-    locationSet: true,
-  },
-];
-
 const rejectionReasons = [
   "Photo doesn’t show a real shop",
   "Address or map pin looks wrong",
@@ -68,32 +32,104 @@ const rejectionReasons = [
 ];
 
 export function ShopApprovals() {
-  const [shops, setShops] = useState(initialShops);
-  const [selectedId, setSelectedId] = useState(initialShops[2].id);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [selectedId, setSelectedId] = useState("");
   const [checks, setChecks] = useState([true, true, false]);
   const [rejecting, setRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [ownerMessage, setOwnerMessage] = useState("");
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const selectedShop = shops.find((shop) => shop.id === selectedId);
 
-  function decideShop(approved: boolean) {
-    if (!selectedShop || (!approved && !rejectionReason)) return;
-    const outcome = approved
-      ? `${selectedShop.name} approved (demo only)`
-      : `${selectedShop.name} rejected: ${rejectionReason}${
-          ownerMessage ? ` — ${ownerMessage}` : ""
-        } (demo only)`;
-    setMessage(outcome);
-    setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
-    setSelectedId((current) => {
-      const next = shops.find((shop) => shop.id !== current);
-      return next?.id ?? "";
-    });
-    setRejecting(false);
-    setRejectionReason("");
-    setOwnerMessage("");
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchShops() {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/admin/shops/pending", {
+          headers: { "Cache-Control": "no-store" },
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error ?? "Failed to load pending shops.");
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          setShops(Array.isArray(data.shops) ? data.shops : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load pending shops.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchShops();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function approveShop() {
+    if (!selectedShop) return;
+
+    try {
+      const res = await fetch(`/api/admin/shops/${selectedShop.id}/approve`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Failed to approve shop.");
+      }
+      setMessage(`${selectedShop.name} approved.`);
+      setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
+      setSelectedId((current) => {
+        const next = shops.find((shop) => shop.id !== current);
+        return next?.id ?? "";
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to approve shop.");
+    }
+  }
+
+  async function rejectShop() {
+    if (!selectedShop || (!rejecting && !rejectionReason)) return;
+
+    try {
+      const res = await fetch(`/api/admin/shops/${selectedShop.id}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reason: rejectionReason,
+          message: ownerMessage,
+        }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Failed to reject shop.");
+      }
+      setMessage(`${selectedShop.name} rejected.`);
+      setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
+      setSelectedId((current) => {
+        const next = shops.find((shop) => shop.id !== current);
+        return next?.id ?? "";
+      });
+      setRejecting(false);
+      setRejectionReason("");
+      setOwnerMessage("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reject shop.");
+    }
   }
 
   function openRejectDialog() {
@@ -129,56 +165,69 @@ export function ShopApprovals() {
             </p>
           </div>
 
-          <ul className="space-y-3">
-            {shops.map((shop) => (
-              <li key={shop.id}>
-                <button
-                  type="button"
-                  aria-pressed={selectedId === shop.id}
-                  onClick={() => {
-                    setSelectedId(shop.id);
-                    setChecks([true, true, false]);
-                    setMessage("");
-                  }}
-                  className="flex min-h-[78px] w-full items-center gap-3 rounded-card border border-ink-200 bg-white p-3 text-left shadow-card transition-colors hover:border-brand-500 aria-pressed:border-2 aria-pressed:border-brand-600"
-                >
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-                    <Store aria-hidden="true" size={20} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-body-sm font-bold">
-                      {shop.name}
-                    </span>
-                    <span className="mt-0.5 block truncate text-caption text-ink-600">
-                      {shop.kind} · {shop.area} · {shop.submitted}
-                    </span>
-                    <span
-                      className={`mt-1 inline-block rounded-full px-2 py-0.5 text-micro font-bold ${
-                        shop.locationSet
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-warn-100 text-warn-700"
-                      }`}
-                    >
-                      {shop.locationSet ? "Location set" : "No location yet"}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {shops.length === 0 && (
+          {loading ? (
             <div className="rounded-card border border-ink-200 bg-white p-5 text-center">
-              <CheckCircle2
-                aria-hidden="true"
-                className="mx-auto text-brand-600"
-                size={28}
-              />
-              <p className="mt-2 text-body-sm font-bold">All caught up</p>
-              <p className="mt-1 text-caption text-ink-600">
-                No shop approvals are waiting.
-              </p>
+              <p className="text-body-sm text-ink-600">Loading pending shops…</p>
             </div>
+          ) : error ? (
+            <div className="rounded-card border border-ink-200 bg-white p-5 text-center text-danger-600">
+              <p className="text-body-sm">{error}</p>
+            </div>
+          ) : (
+            <>
+              <ul className="space-y-3">
+                {shops.map((shop) => (
+                  <li key={shop.id}>
+                    <button
+                      type="button"
+                      aria-pressed={selectedId === shop.id}
+                      onClick={() => {
+                        setSelectedId(shop.id);
+                        setChecks([true, true, false]);
+                        setMessage("");
+                        setError("");
+                      }}
+                      className="flex min-h-[78px] w-full items-center gap-3 rounded-card border border-ink-200 bg-white p-3 text-left shadow-card transition-colors hover:border-brand-500 aria-pressed:border-2 aria-pressed:border-brand-600"
+                    >
+                      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
+                        <Store aria-hidden="true" size={20} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-body-sm font-bold">
+                          {shop.name}
+                        </span>
+                        <span className="mt-0.5 block truncate text-caption text-ink-600">
+                          {shop.kind} · {shop.area} · {shop.submitted}
+                        </span>
+                        <span
+                          className={`mt-1 inline-block rounded-full px-2 py-0.5 text-micro font-bold ${
+                            shop.locationSet
+                              ? "bg-brand-100 text-brand-700"
+                              : "bg-warn-100 text-warn-700"
+                          }`}
+                        >
+                          {shop.locationSet ? "Location set" : "No location yet"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              {shops.length === 0 && (
+                <div className="rounded-card border border-ink-200 bg-white p-5 text-center">
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className="mx-auto text-brand-600"
+                    size={28}
+                  />
+                  <p className="mt-2 text-body-sm font-bold">All caught up</p>
+                  <p className="mt-1 text-caption text-ink-600">
+                    No shop approvals are waiting.
+                  </p>
+                </div>
+              )}
+            </>
           )}
         </section>
 
@@ -196,15 +245,17 @@ export function ShopApprovals() {
               <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={rejecting}
                   onClick={openRejectDialog}
-                  className="h-10 rounded-btn border border-danger-500 bg-white px-4 text-body-sm font-bold text-danger-600 hover:bg-danger-100"
+                  className="h-10 rounded-btn border border-danger-500 bg-white px-4 text-body-sm font-bold text-danger-600 hover:bg-danger-100 disabled:opacity-60"
                 >
                   Reject
                 </button>
                 <button
                   type="button"
-                  onClick={() => decideShop(true)}
-                  className="h-10 rounded-btn bg-brand-600 px-4 text-body-sm font-bold text-white hover:bg-brand-700"
+                  disabled={rejecting}
+                  onClick={approveShop}
+                  className="h-10 rounded-btn bg-brand-600 px-4 text-body-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60"
                 >
                   Approve shop
                 </button>
@@ -373,11 +424,11 @@ export function ShopApprovals() {
               </button>
               <button
                 type="button"
-                onClick={() => decideShop(false)}
-                disabled={!rejectionReason}
+                onClick={rejectShop}
+                disabled={!rejectionReason || rejecting}
                 className="h-11 rounded-btn bg-danger-500 px-4 text-body-sm font-bold text-white hover:bg-danger-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Reject shop
+                {rejecting ? "Rejecting…" : "Reject shop"}
               </button>
             </div>
           </section>

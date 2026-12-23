@@ -60,6 +60,9 @@ export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
   displayName: varchar("display_name", { length: 160 }).notNull(),
   phone: varchar("phone", { length: 32 }),
+  latitude: numeric("latitude", { precision: 10, scale: 7 }),
+  longitude: numeric("longitude", { precision: 10, scale: 7 }),
+  isAdmin: boolean("is_admin").notNull().default(false),
   ...timestamps,
 });
 
@@ -81,6 +84,8 @@ export const shops = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     isApproved: boolean("is_approved").notNull().default(false),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
     ...timestamps,
   },
   (t) => [
@@ -251,6 +256,8 @@ export const reports = pgTable(
       .references(() => profiles.id, { onDelete: "cascade" }),
     reason: varchar("reason", { length: 50 }).notNull(),
     details: text("details"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedAction: varchar("resolved_action", { length: 20 }),
     ...timestamps,
   },
   (t) => [

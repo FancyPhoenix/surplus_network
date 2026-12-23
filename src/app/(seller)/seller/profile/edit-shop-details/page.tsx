@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 
 /** Figma "Seller · Edit shop details" at /seller/profile/edit-shop-details. */
 export default async function SellerEditShopDetailsPage() {
-  // TODO: read the signed-in shop details from the backend.
   const profile = await getSellerProfile();
 
   return <SellerEditShopDetailsScreen profile={profile} />;

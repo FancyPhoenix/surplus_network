@@ -24,6 +24,30 @@ const focusClasses =
 export function LocationAccessCard({ variant, content }: Props) {
   const router = useRouter();
   const [status, setStatus] = useState<Status>("idle");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  async function saveLocation(latitude: number, longitude: number) {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const res = await fetch("/api/buyer/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ latitude, longitude }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Failed to save location.");
+      }
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save location.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function requestLocation() {
     if (!("geolocation" in navigator)) {
@@ -33,11 +57,9 @@ export function LocationAccessCard({ variant, content }: Props) {
 
     setStatus("locating");
     navigator.geolocation.getCurrentPosition(
-      () => {
-        // TODO: save coordinates to the buyer profile/location service, then
-        // redirect based on the next required onboarding step.
-        router.push("/");
-        router.refresh();
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        saveLocation(latitude, longitude);
       },
       (error) => {
         if (error.code === error.PERMISSION_DENIED) {
@@ -57,7 +79,7 @@ export function LocationAccessCard({ variant, content }: Props) {
       ? "Location is still blocked. Allow it in your browser settings, then try again."
       : status === "failed"
         ? "We couldn’t get your location. Please try again."
-        : null;
+        : saveError ?? null;
 
   return (
     <main className="min-h-screen bg-white lg:flex lg:min-h-screen lg:flex-col lg:bg-ink-100">
@@ -115,7 +137,7 @@ export function LocationAccessCard({ variant, content }: Props) {
           <button
             type="button"
             onClick={requestLocation}
-            disabled={status === "locating"}
+            disabled={status === "locating" || saving}
             className={`mt-6 flex w-full items-center justify-center gap-2 rounded-btn bg-brand-600 px-4 py-[15px] text-[16px] font-extrabold text-white hover:bg-brand-700 disabled:opacity-60 ${focusClasses}`}
           >
             {isRequired ? (
@@ -124,10 +146,12 @@ export function LocationAccessCard({ variant, content }: Props) {
                 alt=""
                 width={18}
                 height={18}
-                className={status === "locating" ? "animate-spin" : ""}
+                className={status === "locating" || saving ? "animate-spin" : ""}
               />
             ) : null}
-            {status === "locating" ? "Finding your location…" : content.primaryActionLabel}
+            {status === "locating" || saving
+              ? "Saving your location…"
+              : content.primaryActionLabel}
           </button>
 
           {content.secondaryHint ? (

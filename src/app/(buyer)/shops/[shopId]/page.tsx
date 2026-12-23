@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ShopProfile } from "@/components/buyer/shop-profile";
 import { shopRepository } from "@/lib/buyer/shops";
+import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 import { getDb } from "@/db";
 import { reviews, orders, profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -11,7 +12,8 @@ type Props = PageProps<"/shops/[shopId]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shopId } = await params;
-  const shop = await shopRepository.getProfile(shopId);
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const shop = await shopRepository.getProfile(shopId, buyerCoords ?? undefined);
 
   return {
     title: shop
@@ -22,7 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ShopProfilePage({ params }: Props) {
   const { shopId } = await params;
-  const shop = await shopRepository.getProfile(shopId);
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const shop = await shopRepository.getProfile(shopId, buyerCoords ?? undefined);
 
   if (!shop) {
     notFound();

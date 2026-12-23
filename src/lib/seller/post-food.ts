@@ -6,7 +6,8 @@
  */
 
 import { getDb } from "@/db";
-import { listings } from "@/db/schema";
+import { listings, shops } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import type { PostFoodInput } from "./form-shared";
 
 export * from "./form-shared";
@@ -16,6 +17,16 @@ type PostFoodResult = { ok: true; listingId: string } | { ok: false; message: st
 /** Inserts a listing for either selling mode. */
 export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
   const db = getDb();
+
+  const shop = await db
+    .select({ isApproved: shops.isApproved })
+    .from(shops)
+    .where(eq(shops.id, input.shopId))
+    .limit(1);
+  if (shop.length === 0 || !shop[0].isApproved) {
+    return { ok: false, message: "Your shop must be approved before posting food." };
+  }
+
   const isDiscount = input.kind === "discount";
   const pickupUntil = new Date(input.pickupTime);
 

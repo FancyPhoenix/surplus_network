@@ -21,7 +21,6 @@ export default async function SellerMarkSoldOutPage({
   params,
   searchParams,
 }: PageProps<"/seller/mark-sold-out/[id]">) {
-  // TODO: read the signed-in seller's listing by id from the backend.
   const [home, confirmation, query] = await Promise.all([
     getShopOwnerHome(),
     getListingForMarkSoldOut((await params).id),

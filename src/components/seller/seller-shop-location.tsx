@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { submitShopLocation } from "@/app/(seller)/seller/profile/shop-location/actions";
 import { SellerProfileDesktopShell } from "./seller-profile-shell";
 import type { SellerShopLocation } from "@/lib/seller/profile-pages";
 
@@ -30,10 +31,17 @@ export function SellerShopLocationScreen({
     }
     setStatus("locating");
     navigator.geolocation.getCurrentPosition(
-      () => {
-        setSaved(true);
-        setStatus("idle");
-        setNote("Updated just now from inside your shop.");
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        const result = await submitShopLocation(latitude, longitude);
+        if (result.ok) {
+          setSaved(true);
+          setStatus("idle");
+          setNote("Updated just now from inside your shop.");
+        } else {
+          setStatus("error");
+          setNote(result.message ?? "We couldn’t save your location. Please try again.");
+        }
       },
       () => {
         setStatus("error");

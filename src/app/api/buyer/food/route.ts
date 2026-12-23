@@ -64,6 +64,7 @@ export async function GET(req: Request) {
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    eq(shops.isApproved, true),
   ];
 
   if (tab === "free") {

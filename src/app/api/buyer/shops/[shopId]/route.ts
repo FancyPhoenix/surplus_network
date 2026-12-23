@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function GET(
       address: shops.address,
     })
     .from(shops)
-    .where(eq(shops.id, shopId))
+    .where(and(eq(shops.id, shopId), eq(shops.isApproved, true)))
     .limit(1);
 
   if (shop.length === 0) {
@@ -33,7 +33,12 @@ export async function GET(
   const shopListings = await db
     .select()
     .from(listings)
-    .where(eq(listings.shopId, shopId));
+    .where(
+      and(
+        eq(listings.shopId, shopId),
+        eq(listings.status, "available"),
+      ),
+    );
 
   return Response.json(
     {

@@ -1,33 +1,20 @@
 import { getDb } from "@/db";
-import { reviews, orders, profiles } from "@/db/schema";
+import { reviews, orders } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import {
-  isUuid,
-  jsonError,
-  readJsonObject,
-} from "@/lib/api/validation";
+import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
+import { getCurrentBuyerId } from "@/lib/buyer/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-/** Resolves the current buyer id (first profile, placeholder until auth). */
-async function getCurrentBuyerId(): Promise<string | null> {
-  const db = getDb();
-  const profile = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .limit(1);
-  return profile.length > 0 ? profile[0].id : null;
-}
-
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ reviewId: string }> },
 ) {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
   const { reviewId } = await params;
   if (!isUuid(reviewId)) return jsonError("Invalid review id.");
@@ -36,8 +23,7 @@ export async function PATCH(
   if (!body) return jsonError("Expected a JSON object.");
 
   const ratingRaw = body.rating;
-  const rating =
-    typeof ratingRaw === "number" ? ratingRaw : Number(ratingRaw);
+  const rating = typeof ratingRaw === "number" ? ratingRaw : Number(ratingRaw);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return jsonError("Rating must be an integer between 1 and 5.");
   }
@@ -73,7 +59,7 @@ export async function DELETE(
   { params }: { params: Promise<{ reviewId: string }> },
 ) {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
   const { reviewId } = await params;
   if (!isUuid(reviewId)) return jsonError("Invalid review id.");
@@ -82,10 +68,7 @@ export async function DELETE(
 
   // Verify the review belongs to the current buyer through their order.
   const review = await db
-    .select({
-      id: reviews.id,
-      buyerId: orders.buyerId,
-    })
+    .select({ id: reviews.id })
     .from(reviews)
     .innerJoin(orders, eq(reviews.orderId, orders.id))
     .where(and(eq(reviews.id, reviewId), eq(orders.buyerId, buyerId)))

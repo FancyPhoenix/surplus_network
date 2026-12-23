@@ -8,12 +8,14 @@ import {
   shopFiltersHref,
   shopRepository,
 } from "@/lib/buyer/shops";
+import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 
 export const metadata: Metadata = { title: "Shops | Surplus Network" };
 
 export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
   const filters = parseShopFilters(await searchParams);
-  const shops = await shopRepository.list(filters);
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const shops = await shopRepository.list(filters, buyerCoords ?? undefined);
 
   const keepParams: Record<string, string> =
     filters.category === "all" ? {} : { category: filters.category };

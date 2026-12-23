@@ -21,27 +21,23 @@ export const signInDemo = {
 type SendCodeResult = { ok: true } | { ok: false; message: string };
 
 /**
- * Sends a sign-in code via the auth API route.
+ * Sends a sign-in code.
  *
- * Fronts `/api/auth/sign-in` so the caller doesn't need to know the transport.
- * Once a real auth provider is connected, this is the only module that needs
- * changing; the server action and UI depend only on this contract.
+ * This is a placeholder until a real auth provider/code flow is wired.
+ * It intentionally does not call internal HTTP routes to avoid server-side
+ * self-fetch issues and recursion.
  */
 export async function sendSignInCode(
-  email: string,
-  role: SignInRole,
+  _email: string,
+  _role: SignInRole,
 ): Promise<SendCodeResult> {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/api/auth/sign-in`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, role }),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return { ok: false, message: body.error ?? "Failed to send code." };
-  }
-
-  return { ok: true };
+  void _email;
+  void _role;
+  // TODO(auth): integrate Neon Auth / email OTP delivery. For now we report
+  // that sign-in is not configured so the UI can show an honest error instead
+  // of pretending a code was sent.
+  return {
+    ok: false,
+    message: "Email sign-in is not configured yet. Please use the configured auth provider.",
+  };
 }

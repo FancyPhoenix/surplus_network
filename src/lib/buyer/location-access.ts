@@ -23,6 +23,5 @@ export const locationRequiredContent: LocationAccessContent = {
     "Turn on location for this site in your browser settings, then tap Try again.",
 };
 
-// TODO: replace browser-only permission handling with persisted buyer location
-// once auth/location storage is connected. These routes should also gate the
-// buyer home when location permission is missing or denied.
+// Buyer location is persisted via POST /api/buyer/location from the
+// LocationAccessCard and RefreshLocation client components.

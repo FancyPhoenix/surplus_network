@@ -14,7 +14,7 @@ import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
 import { formatKyat } from "@/lib/format";
 import { getBuyerProfile, type BuyerProfile } from "@/lib/buyer/profile";
 import { getDb } from "@/db";
-import { savedShops, profiles } from "@/db/schema";
+import { savedShops } from "@/db/schema";
 import { count, eq } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Profile | Surplus Network" };
@@ -227,17 +227,13 @@ function DesktopProfile({
 export default async function ProfilePage() {
   const buyer = await getBuyerProfile();
 
-  const db = getDb();
-  const [buyerRow] = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .limit(1);
   let savedCount = 0;
-  if (buyerRow) {
+  if (buyer.id) {
+    const db = getDb();
     const result = await db
       .select({ count: count() })
       .from(savedShops)
-      .where(eq(savedShops.buyerId, buyerRow.id));
+      .where(eq(savedShops.buyerId, buyer.id));
     savedCount = Number(result[0]?.count ?? 0);
   }
 

@@ -1,4 +1,3 @@
-import { sendSignInCode } from "@/lib/auth/sign-in";
 import { jsonError, readJsonObject, requiredText } from "@/lib/api/validation";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +19,9 @@ export async function POST(req: Request) {
     return jsonError("Role must be 'buyer' or 'seller'.");
   }
 
-  const result = await sendSignInCode(email, role);
-  if (!result.ok) return jsonError(result.message);
-
-  return Response.json({ ok: true });
+  // Placeholder: real email OTP delivery is not configured.
+  return jsonError(
+    "Email sign-in is not configured yet. Please use the configured auth provider.",
+    501,
+  );
 }

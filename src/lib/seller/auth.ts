@@ -6,16 +6,15 @@
  *   - manager: can edit listings and shop details, cannot delete shop
  *   - staff: can read listings and edit quantity, cannot modify shop details
  *
- * Until a real auth provider is connected, `getCurrentUserId()` resolves the
- * profile associated with `getCurrentShopId()` (first shop, first profile).
- * Swap this module for session/cookie lookup when auth lands.
+ * The current user id resolves from the Neon Auth session via
+ * `getCurrentUserId()` in `context.ts`.
  */
 
 import { getDb } from "@/db";
 import { shopMembers } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { jsonError } from "@/lib/api/validation";
-import { getCurrentShopId } from "./context";
+import { getCurrentUserId as getSessionUserId } from "./context";
 
 export type ShopRole = "owner" | "manager" | "staff";
 
@@ -25,20 +24,9 @@ export const ROLE_HIERARCHY: Record<ShopRole, number> = {
   staff: 1,
 };
 
-/** Resolves the current user id from the session (placeholder until auth). */
+/** Resolves the current user id from the Neon Auth session. */
 export async function getCurrentUserId(): Promise<string | null> {
-  const db = getDb();
-  const shopId = await getCurrentShopId();
-  if (!shopId) return null;
-
-  const member = await db
-    .select({ userId: shopMembers.userId })
-    .from(shopMembers)
-    .where(eq(shopMembers.shopId, shopId))
-    .orderBy(shopMembers.createdAt)
-    .limit(1);
-
-  return member.length > 0 ? member[0].userId : null;
+  return getSessionUserId();
 }
 
 /** Returns the role of the given user for the given shop, or null. */

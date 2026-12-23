@@ -6,6 +6,7 @@ import {
   registerShop,
   type RegisterShopState,
 } from "@/lib/seller/shop";
+import { getCurrentUserId } from "@/lib/seller/context";
 
 const PHONE_PATTERN = /^[0-9+\s-]{6,20}$/;
 
@@ -54,14 +55,22 @@ export async function submitShopRegistration(
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
 
-  const result = await registerShop({
-    shopName,
-    shopType,
-    address,
-    phone,
-    photoName: photoFile.name,
-    ...(hasLocation ? { latitude, longitude } : {}),
-  });
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return { status: "error", message: "You must be signed in to register a shop." };
+  }
+
+  const result = await registerShop(
+    {
+      shopName,
+      shopType,
+      address,
+      phone,
+      photoName: photoFile.name,
+      ...(hasLocation ? { latitude, longitude } : {}),
+    },
+    userId,
+  );
 
   if (!result.ok) return { status: "error", message: result.message };
 

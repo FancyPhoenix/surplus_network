@@ -80,20 +80,35 @@ export const shopCategoryChips: {
   { slug: "other", label: "Other" },
 ];
 
-function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean }, availableCount: number): ShopSummary {
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean; latitude: string | null; longitude: string | null }, availableCount: number, buyerCoords?: { latitude: number; longitude: number }): ShopSummary {
+  let distanceMeters = 0;
+  if (buyerCoords && shop.latitude !== null && shop.longitude !== null) {
+    distanceMeters = haversineMeters(buyerCoords.latitude, buyerCoords.longitude, Number(shop.latitude), Number(shop.longitude));
+  }
   return {
     id: shop.id,
     name: shop.name,
     category: shop.category,
     categoryLabel: categoryLabel(shop.category),
-    distanceMeters: 0,
-    distance: formatDistance(0),
+    distanceMeters,
+    distance: formatDistance(distanceMeters),
     availableCount,
     approved: shop.isApproved,
   };
 }
 
-async function listShopsFromDb({ query, category }: ShopFilters): Promise<ShopSummary[]> {
+async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: { latitude: number; longitude: number }): Promise<ShopSummary[]> {
   const db = getDb();
 
   const conditions: SQL[] = [eq(shops.isActive, true)];
@@ -112,6 +127,8 @@ async function listShopsFromDb({ query, category }: ShopFilters): Promise<ShopSu
       name: shops.name,
       category: shops.category,
       isApproved: shops.isApproved,
+      latitude: shops.latitude,
+      longitude: shops.longitude,
     })
     .from(shops)
     .where(and(...conditions));
@@ -131,11 +148,14 @@ async function listShopsFromDb({ query, category }: ShopFilters): Promise<ShopSu
   }
 
   return allShops
-    .map((shop) => toShopSummary(shop, countsMap.get(shop.id) ?? 0))
+    .map((shop) => toShopSummary(shop, countsMap.get(shop.id) ?? 0, buyerCoords))
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
-async function getShopProfileFromDb(shopId: string): Promise<ShopProfileData | undefined> {
+async function getShopProfileFromDb(
+  shopId: string,
+  buyerCoords?: { latitude: number; longitude: number },
+): Promise<ShopProfileData | undefined> {
   if (!isUuid(shopId)) return undefined;
 
   const db = getDb();
@@ -147,6 +167,8 @@ async function getShopProfileFromDb(shopId: string): Promise<ShopProfileData | u
       category: shops.category,
       isApproved: shops.isApproved,
       address: shops.address,
+      latitude: shops.latitude,
+      longitude: shops.longitude,
     })
     .from(shops)
     .where(eq(shops.id, shopId))
@@ -154,7 +176,21 @@ async function getShopProfileFromDb(shopId: string): Promise<ShopProfileData | u
 
   if (shop.length === 0) return undefined;
 
-  const shopListings = await getListingsForShop(shopId);
+  const shopListings = await getListingsForShop(shopId, buyerCoords);
+
+  let distanceMeters = 0;
+  if (
+    buyerCoords &&
+    shop[0].latitude !== null &&
+    shop[0].longitude !== null
+  ) {
+    distanceMeters = haversineMeters(
+      buyerCoords.latitude,
+      buyerCoords.longitude,
+      Number(shop[0].latitude),
+      Number(shop[0].longitude),
+    );
+  }
 
   return {
     id: shop[0].id,
@@ -163,18 +199,18 @@ async function getShopProfileFromDb(shopId: string): Promise<ShopProfileData | u
     approved: shop[0].isApproved,
     mealsRescued: 0,
     address: shop[0].address,
-    distance: formatDistance(0),
+    distance: formatDistance(distanceMeters),
     listings: shopListings,
   };
 }
 
 /** The only shop data source used by buyer pages. */
 export const shopRepository = {
-  async list(filters: ShopFilters = { query: "", category: "all" }) {
-    return listShopsFromDb(filters);
+  async list(filters: ShopFilters = { query: "", category: "all" }, buyerCoords?: { latitude: number; longitude: number }) {
+    return listShopsFromDb(filters, buyerCoords);
   },
-  async getProfile(shopId: string) {
-    return getShopProfileFromDb(shopId);
+  async getProfile(shopId: string, buyerCoords?: { latitude: number; longitude: number }) {
+    return getShopProfileFromDb(shopId, buyerCoords);
   },
 };
 

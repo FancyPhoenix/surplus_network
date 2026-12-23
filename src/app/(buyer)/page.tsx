@@ -3,6 +3,7 @@ import { FoodCard } from "@/components/buyer/food-card";
 import { HomeFilters } from "@/components/buyer/home/home-filters";
 import { HomeHero } from "@/components/buyer/home/home-hero";
 import { getBuyerProfile } from "@/lib/buyer/profile";
+import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 import {
   availableCounts,
   findNearbyFood,
@@ -12,7 +13,8 @@ import {
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const filters = parseFoodFilters(await searchParams);
-  const listings = await findNearbyFood(filters);
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const listings = await findNearbyFood(filters, buyerCoords ?? undefined);
   const buyer = await getBuyerProfile();
 
   // Keep the active tab and category when searching.

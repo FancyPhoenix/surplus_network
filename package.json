@@ -22,17 +22,29 @@
     "db:setup": "npm run db:start && npm run db:migrate:local"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1195.0",
+    "@aws-sdk/s3-request-presigner": "^3.1195.0",
+    "@neon/auth": "^0.9.0",
+    "@neon/config": "^1.18.2",
+    "@neon/env": "^2.1.31",
+    "@neon/functions": "^0.11.0",
+    "@neondatabase/neon-js": "^0.9.0-beta",
     "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "jose": "^6.3.1",
     "lucide-react": "^1.90.0",
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "postgres": "^4.3.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^18.0.10",

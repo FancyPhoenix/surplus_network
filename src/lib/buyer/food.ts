@@ -130,11 +130,40 @@ function updatedLabel(value: Date): string {
   return `Updated ${Math.round(hours / 24)} d ago`;
 }
 
-function toFoodListing(listing: ListingRow, shop: ShopRow): FoodListingWithShop {
+function haversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latitude: number; longitude: number }): FoodListingWithShop {
+  let distanceMeters = 0;
+  if (
+    buyerCoords &&
+    shop.latitude !== null &&
+    shop.longitude !== null
+  ) {
+    distanceMeters = haversineMeters(
+      buyerCoords.latitude,
+      buyerCoords.longitude,
+      Number(shop.latitude),
+      Number(shop.longitude),
+    );
+  }
   return {
     id: listing.id,
     shopId: listing.shopId,
-    distanceMeters: 0,
+    distanceMeters,
     name: listing.name,
     price: listing.kind === "free" || listing.price === null ? null : Number(listing.price),
     originalPrice: listing.originalPrice === null ? null : Number(listing.originalPrice),
@@ -152,7 +181,10 @@ function toFoodListing(listing: ListingRow, shop: ShopRow): FoodListingWithShop 
 }
 
 /** All listings for one shop, ready for the buyer shop profile. */
-export async function getListingsForShop(shopId: string): Promise<FoodListingWithShop[]> {
+export async function getListingsForShop(
+  shopId: string,
+  buyerCoords?: { latitude: number; longitude: number },
+): Promise<FoodListingWithShop[]> {
   if (!isUuid(shopId)) return [];
 
   const db = getDb();
@@ -160,19 +192,21 @@ export async function getListingsForShop(shopId: string): Promise<FoodListingWit
     .select({ listing: listingsTable, shop: shops })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(eq(listingsTable.shopId, shopId));
+    .where(and(eq(listingsTable.shopId, shopId), eq(shops.isApproved, true)));
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
+  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
 }
 
 /** Available listings, optionally narrowed by category or query filter. */
 export async function getAvailableListings(
   filters?: Pick<FoodFilters, "category" | "query">,
+  buyerCoords?: { latitude: number; longitude: number },
 ): Promise<FoodListingWithShop[]> {
   const db = getDb();
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    eq(shops.isApproved, true),
   ];
 
   if (filters?.category && filters.category !== "all") {
@@ -188,10 +222,38 @@ export async function getAvailableListings(
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
     .where(and(...conditions));
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
+  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
 }
 
-export async function findFoodById(id: string): Promise<FoodListingWithShop | null> {
+export async function findFoodById(
+  id: string,
+  buyerCoords?: { latitude: number; longitude: number },
+): Promise<FoodListingWithShop | null> {
+  if (!isUuid(id)) return null;
+
+  const db = getDb();
+  const rows = await db
+    .select({ listing: listingsTable, shop: shops })
+    .from(listingsTable)
+    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
+    .where(
+      and(
+        eq(listingsTable.id, id),
+        eq(listingsTable.status, "available"),
+        gt(listingsTable.quantityLeft, 0),
+        eq(shops.isApproved, true),
+      ),
+    )
+    .limit(1);
+
+  return rows.length === 0 ? null : toFoodListing(rows[0].listing, rows[0].shop, buyerCoords);
+}
+
+/** Looks up a listing for the sold-out screen, regardless of availability. */
+export async function findSoldOutFoodById(
+  id: string,
+  buyerCoords?: { latitude: number; longitude: number },
+): Promise<FoodListingWithShop | null> {
   if (!isUuid(id)) return null;
 
   const db = getDb();
@@ -202,13 +264,17 @@ export async function findFoodById(id: string): Promise<FoodListingWithShop | nu
     .where(eq(listingsTable.id, id))
     .limit(1);
 
-  return rows.length === 0 ? null : toFoodListing(rows[0].listing, rows[0].shop);
+  if (rows.length === 0) return null;
+  const { listing, shop } = rows[0];
+  if (listing.status === "archived" || !shop.isApproved) return null;
+  return toFoodListing(listing, shop, buyerCoords);
 }
 
 /** Other food still available, nearest first, for the sold-out screen. */
 export async function findSimilarFood(
   listingOrId: FoodListing | string,
   limit: number,
+  buyerCoords?: { latitude: number; longitude: number },
 ): Promise<FoodListingWithShop[]> {
   const id = typeof listingOrId === "string" ? listingOrId : listingOrId.id;
   if (!isUuid(id)) return [];
@@ -222,12 +288,13 @@ export async function findSimilarFood(
       and(
         eq(listingsTable.status, "available"),
         gt(listingsTable.quantityLeft, 0),
+        eq(shops.isApproved, true),
         ne(listingsTable.id, id),
       ),
     )
     .limit(limit);
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
+  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
 }
 
 /** Food still available to pick up, per tab, for the tab counters. */
@@ -239,6 +306,7 @@ export async function availableCounts(
   const baseConditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    eq(shops.isApproved, true),
   ];
 
   if (filters.category && filters.category !== "all") {
@@ -277,10 +345,12 @@ export async function availableCounts(
 /** Available listings with tab, category, query, sort, limit, and offset. */
 export async function findNearbyFood(
   filters: FoodFilters & { limit?: number; offset?: number },
+  buyerCoords?: { latitude: number; longitude: number },
 ): Promise<FoodListingWithShop[]> {
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    eq(shops.isApproved, true),
   ];
 
   if (filters.tab === "free") {
@@ -306,10 +376,23 @@ export async function findNearbyFood(
     .select({ listing: listingsTable, shop: shops })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(...conditions))
-    .orderBy(listingsTable.createdAt)
-    .limit(filters.limit ?? 50)
-    .offset(filters.offset ?? 0);
+    .where(and(...conditions));
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop));
+  const mapped = rows.map(({ listing, shop }) =>
+    toFoodListing(listing, shop, buyerCoords),
+  );
+
+  if (buyerCoords) {
+    mapped.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  } else {
+    // fall back to newest first
+    mapped.sort(
+      (a, b) =>
+        new Date(b.updatedLabel).getTime() - new Date(a.updatedLabel).getTime(),
+    );
+  }
+
+  const offset = filters.offset ?? 0;
+  const limit = filters.limit ?? 50;
+  return mapped.slice(offset, offset + limit);
 }

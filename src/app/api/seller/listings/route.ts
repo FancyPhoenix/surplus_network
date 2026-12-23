@@ -1,5 +1,6 @@
 import { getDb } from "@/db";
-import { listings } from "@/db/schema";
+import { listings, shops } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
 import { requireShopOwner } from "@/lib/seller/auth";
@@ -22,7 +23,17 @@ export async function POST(req: Request) {
   const auth = await requireShopOwner(body.shopId);
   if (auth instanceof Response) return auth;
 
+  // Approved shops only may create listings.
   const db = getDb();
+  const shop = await db
+    .select({ isApproved: shops.isApproved })
+    .from(shops)
+    .where(eq(shops.id, body.shopId))
+    .limit(1);
+  if (shop.length === 0 || !shop[0].isApproved) {
+    return jsonError("Shop must be approved before posting food.", 403);
+  }
+
   const [listing] = await db
     .insert(listings)
     .values({

@@ -8,8 +8,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const links = [
-  { href: "/admin", label: "Shop approvals", icon: Store, count: 3 },
-  { href: "/admin/reports", label: "Reports", icon: Flag, count: 2 },
+  { href: "/admin", label: "Shop approvals", icon: Store },
+  { href: "/admin/reports", label: "Reports", icon: Flag },
 ] as const;
 
 export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
@@ -22,7 +22,7 @@ export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
         className="admin-mobile-navigation border-b border-ink-200 bg-white px-4 lg:hidden"
       >
         <ul className="mx-auto flex max-w-[640px]">
-          {links.map(({ href, label, icon: Icon, count }) => {
+          {links.map(({ href, label, icon: Icon }) => {
             const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
 
             return (
@@ -33,12 +33,7 @@ export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
                   className="flex min-h-12 items-center justify-center gap-2 border-b-2 border-transparent px-2 text-caption font-bold text-ink-600 aria-[current=page]:border-brand-600 aria-[current=page]:text-brand-700"
                 >
                   <Icon aria-hidden="true" size={18} strokeWidth={2} />
-                  <span className="flex items-center gap-1 whitespace-nowrap">
-                    {label}
-                    <span className="rounded-full bg-ink-100 px-1.5 text-micro text-ink-600">
-                      {count}
-                    </span>
-                  </span>
+                  <span className="flex items-center gap-1 whitespace-nowrap">{label}</span>
                 </Link>
               </li>
             );
@@ -54,7 +49,7 @@ export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
         Review
       </p>
       <ul className="space-y-2">
-        {links.map(({ href, label, icon: Icon, count }) => {
+        {links.map(({ href, label, icon: Icon }) => {
           const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
 
           return (
@@ -66,9 +61,6 @@ export function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
               >
                 <Icon aria-hidden="true" size={20} strokeWidth={2} />
                 <span className="flex-1">{label}</span>
-                <span className="rounded-full bg-ink-100 px-2 py-0.5 text-micro text-ink-600">
-                  {count}
-                </span>
               </Link>
             </li>
           );

@@ -19,7 +19,6 @@ export async function generateMetadata({
 export default async function SellerEditFoodPage({
   params,
 }: PageProps<"/seller/edit-food/[id]">) {
-  // TODO: read the signed-in seller's listing by id from the backend.
   const listing = await getSellerFoodForEdit((await params).id);
   if (!listing) notFound();
 

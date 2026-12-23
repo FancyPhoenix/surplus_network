@@ -1,0 +1,40 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { shops } from "@/db/schema";
+import { getCurrentShopId } from "@/lib/seller/context";
+import { isUuid } from "@/lib/api/validation";
+
+export type ShopLocationState = { ok: boolean; message?: string; saved?: boolean };
+
+/** Persists the shop's coordinates from the seller's current location. */
+export async function submitShopLocation(
+  latitude: number,
+  longitude: number,
+): Promise<ShopLocationState> {
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    return { ok: false, message: "Invalid latitude." };
+  }
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return { ok: false, message: "Invalid longitude." };
+  }
+
+  const shopId = await getCurrentShopId();
+  if (!shopId || !isUuid(shopId)) {
+    return { ok: false, message: "No shop found. Register a shop first." };
+  }
+
+  const db = getDb();
+  const updated = await db
+    .update(shops)
+    .set({ latitude: String(latitude), longitude: String(longitude) })
+    .where(eq(shops.id, shopId))
+    .returning({ id: shops.id });
+
+  if (updated.length === 0) {
+    return { ok: false, message: "Shop not found." };
+  }
+
+  return { ok: true, saved: true };
+}

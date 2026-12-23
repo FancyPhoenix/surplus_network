@@ -1,22 +1,13 @@
 import { getDb } from "@/db";
-import { reviews, orders, shops, profiles } from "@/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { orders, profiles, reviews, shops } from "@/db/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
+import { getCurrentBuyerId } from "@/lib/buyer/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
-
-/** Resolves the current buyer id (first profile, placeholder until auth). */
-async function getCurrentBuyerId(): Promise<string | null> {
-  const db = getDb();
-  const profile = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .limit(1);
-  return profile.length > 0 ? profile[0].id : null;
-}
 
 export async function GET(
   _req: Request,
@@ -59,7 +50,7 @@ export async function POST(
   { params }: { params: Promise<{ shopId: string }> },
 ) {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
   const { shopId } = await params;
   if (!isUuid(shopId)) return jsonError("Invalid shop id.");

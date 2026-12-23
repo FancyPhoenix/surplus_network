@@ -8,6 +8,7 @@ import {
   requiredText,
 } from "@/lib/api/validation";
 import { requireCurrentUserShopStaff, requireCurrentUserShopOwner } from "@/lib/seller/auth";
+import { getCurrentUserId } from "@/lib/seller/context";
 import { saveShopDetails } from "@/lib/seller/edit-shop-details";
 import { isShopType } from "@/lib/seller/form-shared";
 import { registerShop } from "@/lib/seller/shop";
@@ -102,7 +103,10 @@ export async function POST(req: Request) {
   const input = parseRegisterInput(body);
   if (!input) return jsonError("Invalid shop registration data.");
 
-  const result = await registerShop(input);
+  const userId = await getCurrentUserId();
+  if (!userId) return jsonError("Not authenticated.", 401);
+
+  const result = await registerShop(input, userId);
   if (!result.ok) return jsonError(result.message, 400);
 
   return Response.json({ ok: true, shopId: result.shopId }, { status: 201 });

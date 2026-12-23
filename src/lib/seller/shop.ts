@@ -1,9 +1,4 @@
-/**
- * Server-only backend for shop registration.
- *
- * Client-safe contracts live in `form-shared.ts`.
- */
-
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { shops, profiles, shopMembers } from "@/db/schema";
 import type { RegisterShopInput } from "./form-shared";
@@ -12,23 +7,43 @@ export * from "./form-shared";
 
 type RegisterResult = { ok: true; shopId: string } | { ok: false; message: string };
 
-/** Creates a profile and its shop. New shops start unapproved. */
-export async function registerShop(input: RegisterShopInput): Promise<RegisterResult> {
+/** Creates a shop owned by the given user, reusing an existing profile. */
+export async function registerShop(
+  input: RegisterShopInput,
+  userId: string,
+): Promise<RegisterResult> {
   const db = getDb();
 
-  const [profile] = await db
-    .insert(profiles)
-    .values({ displayName: input.shopName, phone: input.phone })
-    .returning({ id: profiles.id });
+  const existingProfile = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
 
-  if (!profile) {
-    return { ok: false, message: "Failed to create profile." };
+  const existingMembership = await db
+    .select({ role: shopMembers.role })
+    .from(shopMembers)
+    .where(eq(shopMembers.userId, userId))
+    .limit(1);
+
+  if (existingMembership.length > 0 && existingMembership[0].role === "owner") {
+    return { ok: false, message: "You already own a shop." };
+  }
+
+  let profileId = existingProfile[0]?.id;
+  if (!profileId) {
+    const [profile] = await db
+      .insert(profiles)
+      .values({ displayName: input.shopName, phone: input.phone })
+      .returning({ id: profiles.id });
+    if (!profile) return { ok: false, message: "Failed to create profile." };
+    profileId = profile.id;
   }
 
   const [shop] = await db
     .insert(shops)
     .values({
-      createdBy: profile.id,
+      createdBy: profileId,
       name: input.shopName,
       category: input.shopType,
       currency: "MMK",
@@ -42,14 +57,11 @@ export async function registerShop(input: RegisterShopInput): Promise<RegisterRe
     })
     .returning({ id: shops.id });
 
-  if (!shop) {
-    return { ok: false, message: "Failed to create shop." };
-  }
+  if (!shop) return { ok: false, message: "Failed to create shop." };
 
-  // Link the profile as the shop owner.
   await db.insert(shopMembers).values({
     shopId: shop.id,
-    userId: profile.id,
+    userId: profileId,
     role: "owner",
   });
 

@@ -1,32 +1,17 @@
 import { getDb } from "@/db";
-import { profiles, savedShops, shops } from "@/db/schema";
+import { savedShops, shops } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
+import { getCurrentBuyerId } from "@/lib/buyer/context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-/** Resolves the current buyer id (first profile, placeholder until auth). */
-async function getCurrentBuyerId(): Promise<string | null> {
-  const db = getDb();
-  const buyer = await db
-    .select({ id: shops.createdBy })
-    .from(shops)
-    .limit(1);
-  if (buyer.length > 0) return buyer[0].id;
-  // Fallback: any profile
-  const profile = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .limit(1);
-  return profile.length > 0 ? profile[0].id : null;
-}
-
 export async function GET() {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
   const db = getDb();
   const saved = await db
@@ -54,7 +39,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
   const body = await readJsonObject(req);
   if (!body || typeof body !== "object") {
@@ -97,14 +82,11 @@ export async function POST(req: Request) {
   return Response.json(saved, { status: 201, headers: NO_STORE });
 }
 
-export async function DELETE(
-  _req: Request,
-  _params: { params: Promise<Record<string, never>> },
-) {
+export async function DELETE(req: Request) {
   const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return jsonError("Buyer not found", 404);
+  if (!buyerId) return jsonError("Not authenticated.", 401);
 
-  const body = await readJsonObject(_req);
+  const body = await readJsonObject(req);
   if (!body || typeof body !== "object") {
     return jsonError("Expected a JSON object.");
   }

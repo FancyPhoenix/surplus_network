@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SellerTermsPrivacyScreen } from "@/components/seller/seller-terms-privacy";
 import { getSellerTerms } from "@/lib/seller/profile-pages";
+import { getSellerProfile } from "@/lib/seller/profile";
 
 export const metadata: Metadata = {
   title: "Terms & privacy | Surplus",
@@ -11,8 +12,8 @@ export const dynamic = "force-dynamic";
 
 /** Figma "Seller · Terms & privacy" at /seller/profile/terms-privacy. */
 export default async function SellerTermsPrivacyPage() {
-  // TODO: load real legal content from a CMS or static source.
   const terms = await getSellerTerms();
+  const profile = await getSellerProfile();
 
-  return <SellerTermsPrivacyScreen terms={terms} shopPreviewHref="/shops/shwe-bakery" />;
+  return <SellerTermsPrivacyScreen terms={terms} shopPreviewHref={profile.shopPreviewHref} />;
 }
