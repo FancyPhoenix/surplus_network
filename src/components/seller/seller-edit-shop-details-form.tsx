@@ -141,7 +141,7 @@ export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsFor
             onChange={(event) => setAddress(event.target.value)}
             aria-invalid={Boolean(errorFor("address")) || undefined}
             aria-describedby={errorFor("address") ? "shop-address-error" : undefined}
-            className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[21px] text-ink-900 outline-none"
+            className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[1.3125rem] text-ink-900 outline-none"
           />
         </div>
         <p className="text-micro font-medium text-ink-400">Buyers see this on your shop page.</p>

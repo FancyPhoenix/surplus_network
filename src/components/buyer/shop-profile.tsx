@@ -55,7 +55,7 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="truncate text-[21px]/normal font-extrabold text-ink-900">
+                  <h1 className="truncate text-[1.3125rem]/normal font-extrabold text-ink-900">
                     {shop.name}
                   </h1>
                   {shop.approved ? (

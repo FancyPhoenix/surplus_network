@@ -68,8 +68,8 @@ export default async function ActivityPage() {
               {dayEntries.map((entry) => {
                 const { icon: Icon, tone } = ICONS[entry.action] ?? ICONS["admin.revoked"];
                 return (
-                  <li key={entry.id} className="flex gap-3 px-4 py-3">
-                    <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${tone}`}>
+                  <li key={entry.id} className="flex items-center gap-3 px-4 py-3">
+                    <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${tone}`}>
                       <Icon aria-hidden="true" className="size-4" />
                     </span>
                     <div className="min-w-0 flex-1">

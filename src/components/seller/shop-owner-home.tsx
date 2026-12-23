@@ -252,7 +252,7 @@ export function ShopOwnerHomeScreen({
                   className="hidden lg:block"
                 />
               </span>
-              <span className="text-[19px] font-extrabold text-white lg:text-h3 lg:text-ink-900">
+              <span className="text-[1.1875rem] font-extrabold text-white lg:text-h3 lg:text-ink-900">
                 {data.shopName}
               </span>
               {approved && <ApprovedBadge label={data.approvalLabel} />}

@@ -18,7 +18,7 @@ export function HomeHero({
 }: HomeHeroProps) {
   return (
     <section className="flex flex-col gap-4 rounded-card bg-brand-600 p-4 text-white lg:gap-4 lg:rounded-dialog lg:p-10">
-      <h1 className="text-title lg:text-[34px] lg:leading-[normal] lg:font-extrabold">
+      <h1 className="text-title lg:text-[2.125rem] lg:leading-[normal] lg:font-extrabold">
         Good food, saved from waste. Grab it before it’s gone.
       </h1>
 

@@ -98,7 +98,7 @@ export function SellerProfileDesktopShell({
 
         <main className="flex min-w-0 flex-1 flex-col gap-5 rounded-[20px] border border-ink-200 bg-white px-9 py-8">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[24px] leading-8 font-extrabold text-ink-900">{title}</h1>
+            <h1 className="text-[1.5rem] leading-8 font-extrabold text-ink-900">{title}</h1>
             <p className="text-body-sm font-medium text-ink-600">{subtitle}</p>
           </div>
           {children}

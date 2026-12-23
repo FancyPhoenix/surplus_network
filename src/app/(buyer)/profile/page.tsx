@@ -136,7 +136,7 @@ function MobileProfile({
               <div className="flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5">
                 <dt className="text-micro font-semibold text-ink-600">{label}</dt>
                 <dd
-                  className={`text-[22px] leading-7 font-extrabold ${
+                  className={`text-[1.375rem] leading-7 font-extrabold ${
                     accent ? "text-brand-600" : "text-ink-900"
                   }`}
                 >
@@ -232,7 +232,7 @@ function DesktopProfile({
             >
               <dt className="text-body-sm font-semibold text-ink-600">{label}</dt>
               <dd
-                className={`text-[28px] leading-9 font-extrabold ${
+                className={`text-[1.75rem] leading-9 font-extrabold ${
                   accent ? "text-brand-600" : "text-ink-900"
                 }`}
               >

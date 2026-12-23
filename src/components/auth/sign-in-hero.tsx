@@ -53,7 +53,7 @@ export function SignInHero({ role }: { role: SignInRole }) {
         className="hidden lg:block lg:size-45"
       />
 
-      <h1 className="text-[28px] leading-[34px] font-extrabold lg:text-display">
+      <h1 className="text-[1.75rem] leading-[2.125rem] font-extrabold lg:text-display">
         {title[0]}
         <br className="lg:hidden" /> {title[1]}
       </h1>

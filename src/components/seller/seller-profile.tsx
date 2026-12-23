@@ -70,7 +70,7 @@ function MobileSellerProfile({ profile }: { profile: SellerProfile }) {
             <Image src="/icons/seller-profile/store.svg" alt="" width={26} height={26} />
           </span>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="truncate text-[22px] leading-7 font-extrabold">{profile.shopName}</h1>
+            <h1 className="truncate text-[1.375rem] leading-7 font-extrabold">{profile.shopName}</h1>
             <span className="flex w-fit items-center gap-1.25 rounded-full bg-white px-2 py-1.5 text-micro font-bold text-brand-700">
               <Image src="/icons/shop-owner-home/check-mobile.svg" alt="" width={14} height={14} />
               {profile.approvalLabel}
@@ -214,7 +214,7 @@ function DesktopSellerProfile({ profile }: { profile: SellerProfile }) {
 
         <main className="flex min-w-0 flex-1 flex-col gap-5 rounded-[20px] border border-ink-200 bg-white px-9 py-8">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[24px] leading-8 font-extrabold text-ink-900">Shop overview</h1>
+            <h1 className="text-[1.5rem] leading-8 font-extrabold text-ink-900">Shop overview</h1>
             <p className="text-body-sm font-medium text-ink-600">Your shop’s status and impact</p>
           </div>
 
@@ -231,7 +231,7 @@ function DesktopSellerProfile({ profile }: { profile: SellerProfile }) {
           <section className="grid grid-cols-3 gap-4" aria-label="Shop impact">
             {stats.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1 rounded-2xl bg-ink-100 p-5">
-                <p className={`text-[28px] leading-9 font-extrabold ${stat.accent ? "text-brand-600" : "text-ink-900"}`}>{stat.value}</p>
+                <p className={`text-[1.75rem] leading-9 font-extrabold ${stat.accent ? "text-brand-600" : "text-ink-900"}`}>{stat.value}</p>
                 <p className="text-body-sm font-semibold text-ink-600">{stat.label}</p>
               </div>
             ))}

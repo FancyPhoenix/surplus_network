@@ -339,7 +339,7 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
               <Image src="/icons/register-shop/store.svg" alt="" width={20} height={20} />
             </span>
           )}
-          <h1 className="text-title font-extrabold text-ink-900 lg:text-[17px]">Set up your shop</h1>
+          <h1 className="text-title font-extrabold text-ink-900 lg:text-[1.0625rem]">Set up your shop</h1>
         </div>
       </header>
 
@@ -446,7 +446,7 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
                     onChange={(event) => setAddress(event.target.value)}
                     aria-invalid={Boolean(errorFor("address")) || undefined}
                     aria-describedby={errorFor("address") ? "shop-address-error" : "shop-address-hint"}
-                    className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[21px] text-ink-900 outline-none placeholder:text-ink-400"
+                    className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[1.3125rem] text-ink-900 outline-none placeholder:text-ink-400"
                   />
                 </div>
                 <p id="shop-address-hint" className="text-micro font-medium text-ink-400">

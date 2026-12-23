@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { AdminAccountMenu } from "@/components/admin/admin-account-menu";
 import { AdminNavigation } from "@/components/admin/admin-navigation";
 import { AdminsOnly } from "@/components/admin/admins-only";
 import { getAdminForPage } from "@/lib/auth/admin";
@@ -18,22 +19,15 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink-900 px-4 text-white lg:px-8"
       >
         <div className="flex items-center gap-3">
-          <Image src="/surplus-logo.svg" alt="" width={34} height={34} />
-          <span className="text-body-lg font-extrabold tracking-tight">
+          <Image src="/surplus-logo.svg" alt="" width={36} height={36} />
+          <span className="text-[1.0625rem] font-extrabold tracking-tight">
             surplus network
           </span>
           <span className="rounded-full bg-warn-100 px-2.5 py-1 text-micro font-bold text-warn-700">
             Admin
           </span>
         </div>
-        <span
-          role="img"
-          aria-label={`Signed in as ${admin.name}`}
-          title={admin.name}
-          className="flex size-9 items-center justify-center rounded-full bg-white/10 text-caption font-bold text-white"
-        >
-          {admin.initials}
-        </span>
+        <AdminAccountMenu name={admin.name} email={admin.email} initials={admin.initials} />
       </header>
 
       <AdminNavigation mobile />

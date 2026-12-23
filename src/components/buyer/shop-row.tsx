@@ -24,7 +24,7 @@ export function ShopRow({ shop }: { shop: ShopSummary }) {
 
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[15px]/normal font-extrabold text-ink-900">
+          <span className="truncate text-[0.9375rem]/normal font-extrabold text-ink-900">
             {shop.name}
           </span>
           {shop.approved ? (

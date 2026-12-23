@@ -127,7 +127,7 @@ export function FoodInfoCard({ listing }: { listing: FoodListing }) {
   return (
     <section className={`${cardClasses} gap-3`}>
       <ShopLine listing={listing} />
-      <h1 className="text-[22px] leading-7 font-extrabold text-ink-900">
+      <h1 className="text-[1.375rem] leading-7 font-extrabold text-ink-900">
         {listing.name}
       </h1>
 

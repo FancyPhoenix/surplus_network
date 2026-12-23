@@ -60,7 +60,7 @@ export default async function FoodDetailPage({
             <div className="flex flex-col gap-0.5">
               <h2
                 id="similar-food"
-                className="text-title text-ink-900 lg:text-[22px] lg:leading-7"
+                className="text-title text-ink-900 lg:text-[1.375rem] lg:leading-7"
               >
                 Similar food nearby
               </h2>

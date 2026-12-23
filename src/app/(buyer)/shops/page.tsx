@@ -29,7 +29,7 @@ export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
       <div className="flex flex-col gap-4 max-lg:-mx-4 max-lg:-mt-8 max-lg:border-b max-lg:border-ink-200 max-lg:bg-white max-lg:px-4 max-lg:pt-6 max-lg:pb-4 lg:gap-6">
         <section className="flex flex-col gap-3.5 lg:gap-2">
           <div className="flex flex-col gap-0.5">
-            <h1 className="text-h1-mobile text-ink-900 lg:text-[30px]/normal lg:font-extrabold">
+            <h1 className="text-h1-mobile text-ink-900 lg:text-[1.875rem]/normal lg:font-extrabold">
               Shops near you
             </h1>
             <p className="text-body-sm text-ink-600 lg:text-body">

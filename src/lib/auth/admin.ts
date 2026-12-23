@@ -5,17 +5,13 @@ import { auth } from "@/lib/auth/server";
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { jsonError } from "@/lib/api/validation";
+// Same initials as the buyer side, so one person shows the same avatar everywhere.
+import { initialsFor } from "@/lib/buyer/profile";
 
 export type AdminAccess =
   | { status: "signed-out" }
   | { status: "not-admin"; userId: string; name: string }
-  | { status: "admin"; userId: string; name: string; initials: string };
-
-function initialsOf(name: string): string {
-  const words = name.split(/[\s@._-]+/).filter(Boolean);
-  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
-  return letters.toUpperCase();
-}
+  | { status: "admin"; userId: string; name: string; email: string | null; initials: string };
 
 /**
  * Whether the signed-in user is an admin (profiles.is_admin), read fresh from
@@ -36,7 +32,7 @@ export const getAdminAccess = cache(async (): Promise<AdminAccess> => {
 
   const name = profile?.displayName || user.name || user.email?.split("@")[0] || "Admin";
   if (!profile?.isAdmin) return { status: "not-admin", userId: user.id, name };
-  return { status: "admin", userId: user.id, name, initials: initialsOf(name) };
+  return { status: "admin", userId: user.id, name, email: user.email ?? null, initials: initialsFor(name, user.email ?? "") };
 });
 
 /**
