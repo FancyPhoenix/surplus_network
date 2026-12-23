@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import { signInDemo, type SignInRole } from "@/lib/auth/sign-in";
+import { safeReturnPath } from "@/lib/auth/return-to";
 
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
@@ -18,7 +19,8 @@ const roleOptions: { value: SignInRole; label: string; href: string }[] = [
 /** Role toggle, email + OTP sign-in using Neon Managed Auth. */
 export function SignInForm({ role }: { role: SignInRole }) {
   const router = useRouter();
-  // Buyers continue to the location step (skipped automatically once a
+  // Back to the page they were trying to open (?next=…), if any. Otherwise
+  // buyers continue to the location step (skipped automatically once a
   // location is saved); sellers set their shop location when registering.
   const destination = role === "seller" ? "/seller/shop-owner-home" : "/allow-location";
   const [email, setEmail] = useState("");
@@ -54,7 +56,8 @@ export function SignInForm({ role }: { role: SignInRole }) {
     try {
       const { error: err } = await authClient.signIn.emailOtp({ email: email.trim().toLowerCase(), otp: code });
       if (err) return setError({ message: err.message || "Invalid or expired code." });
-      router.push(destination);
+      const returnTo = safeReturnPath(new URLSearchParams(window.location.search).get("next"));
+      router.push(returnTo ?? destination);
       router.refresh();
     } catch {
       setError({ message: "Sign-in failed. Please try again." });

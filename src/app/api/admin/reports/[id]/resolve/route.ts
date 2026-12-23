@@ -1,5 +1,5 @@
 import { getDb } from "@/db";
-import { reports, listings } from "@/db/schema";
+import { reports, listings, shops } from "@/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 import {
   isForeignKeyViolation,
@@ -8,6 +8,7 @@ import {
   readJsonObject,
 } from "@/lib/api/validation";
 import { requireAdmin } from "@/lib/auth/admin";
+import { logAdminAction, type AuditAction } from "@/lib/admin/audit";
 import { listingPhotoKeys } from "@/lib/photos";
 import { deletePhotos } from "@/lib/storage";
 
@@ -18,6 +19,12 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 const ACTIONS = ["hide", "remove", "restore"] as const;
 type ResolveAction = (typeof ACTIONS)[number];
+
+const AUDIT_ACTION: Record<ResolveAction, AuditAction> = {
+  hide: "listing.hidden",
+  remove: "listing.removed",
+  restore: "listing.restored",
+};
 
 function isResolveAction(value: unknown): value is ResolveAction {
   return typeof value === "string" && (ACTIONS as readonly string[]).includes(value);
@@ -40,22 +47,42 @@ export async function POST(
   }
 
   const db = getDb();
-  const report = await db
-    .select({ listingId: reports.listingId })
+  const [report] = await db
+    .select({
+      listingId: reports.listingId,
+      reason: reports.reason,
+      listingName: listings.name,
+      shopName: shops.name,
+    })
     .from(reports)
+    .innerJoin(listings, eq(listings.id, reports.listingId))
+    .innerJoin(shops, eq(shops.id, listings.shopId))
     .where(eq(reports.id, id))
     .limit(1);
 
-  if (report.length === 0) return jsonError("Report not found", 404);
+  if (!report) return jsonError("Report not found", 404);
 
-  const listingId = report[0].listingId;
+  const { listingId } = report;
+  const log = (tx: Parameters<typeof logAdminAction>[0], details: string) =>
+    logAdminAction(tx, {
+      actor: auth,
+      action: AUDIT_ACTION[action],
+      targetType: "listing",
+      targetId: listingId,
+      targetLabel: `${report.listingName} (${report.shopName})`,
+      details,
+    });
+  const reported = `Reported for: ${report.reason}`;
 
   if (action === "remove") {
     // Deleting the listing cascades to its reports, including this one, so
     // there is no report row left to mark resolved afterwards.
     const photoKeys = await listingPhotoKeys([listingId]);
     try {
-      await db.delete(listings).where(eq(listings.id, listingId));
+      await db.transaction(async (tx) => {
+        await tx.delete(listings).where(eq(listings.id, listingId));
+        await log(tx, reported);
+      });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
         return jsonError(
@@ -69,31 +96,40 @@ export async function POST(
     return Response.json({ ok: true, action }, { headers: NO_STORE });
   }
 
-  if (action === "hide") {
-    await db
-      .update(listings)
-      .set({ status: "archived" })
-      .where(eq(listings.id, listingId));
-  } else {
-    // Restore only undoes a hide: a sold-out, reserved or expired listing
-    // keeps its status, and a hidden one with no stock left stays hidden.
-    await db
-      .update(listings)
-      .set({ status: "available" })
-      .where(
-        and(
-          eq(listings.id, listingId),
-          eq(listings.status, "archived"),
-          gt(listings.quantityLeft, 0),
-        ),
-      );
-  }
+  const updated = await db.transaction(async (tx) => {
+    let note = reported;
+    if (action === "hide") {
+      await tx
+        .update(listings)
+        .set({ status: "archived" })
+        .where(eq(listings.id, listingId));
+    } else {
+      // Restore only undoes a hide: a sold-out, reserved or expired listing
+      // keeps its status, and a hidden one with no stock left stays hidden.
+      const restored = await tx
+        .update(listings)
+        .set({ status: "available" })
+        .where(
+          and(
+            eq(listings.id, listingId),
+            eq(listings.status, "archived"),
+            gt(listings.quantityLeft, 0),
+          ),
+        )
+        .returning({ id: listings.id });
+      note = restored.length > 0
+        ? `${reported}. Back on sale.`
+        : `${reported}. Report closed; the listing wasn't hidden, so it stays as it was.`;
+    }
 
-  const updated = await db
-    .update(reports)
-    .set({ resolvedAt: new Date(), resolvedAction: action })
-    .where(eq(reports.id, id))
-    .returning({ id: reports.id });
+    const rows = await tx
+      .update(reports)
+      .set({ resolvedAt: new Date(), resolvedAction: action })
+      .where(eq(reports.id, id))
+      .returning({ id: reports.id });
+    if (rows.length > 0) await log(tx, note);
+    return rows;
+  });
 
   if (updated.length === 0) return jsonError("Report not found", 404);
 

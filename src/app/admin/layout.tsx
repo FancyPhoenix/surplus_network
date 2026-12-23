@@ -1,8 +1,16 @@
 import Image from "next/image";
-import { ChevronDown } from "lucide-react";
 import { AdminNavigation } from "@/components/admin/admin-navigation";
+import { AdminsOnly } from "@/components/admin/admins-only";
+import { getAdminForPage } from "@/lib/auth/admin";
 
-export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+/**
+ * Admin shell. Each admin page and API also checks access itself: Next.js
+ * doesn't re-render this layout when moving between admin pages.
+ */
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const admin = await getAdminForPage();
+  if (!admin) return <AdminsOnly />;
+
   return (
     <div id="admin-shell" className="min-h-screen bg-ink-100">
       <header
@@ -18,14 +26,14 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             Admin
           </span>
         </div>
-        <button
-          type="button"
-          aria-label="Open account menu"
-          className="flex size-9 items-center justify-center gap-1 rounded-full bg-white/10 px-2 text-caption font-bold text-white"
+        <span
+          role="img"
+          aria-label={`Signed in as ${admin.name}`}
+          title={admin.name}
+          className="flex size-9 items-center justify-center rounded-full bg-white/10 text-caption font-bold text-white"
         >
-          AM
-          <ChevronDown aria-hidden="true" size={14} />
-        </button>
+          {admin.initials}
+        </span>
       </header>
 
       <AdminNavigation mobile />

@@ -296,3 +296,27 @@ export const reports = pgTable(
     index("reports_reporter_id_idx").on(t.reporterId),
   ],
 );
+
+/** Who did what in the admin panel. Entries are only ever added, never changed. */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: uuid("actor_id").references(() => profiles.id, { onDelete: "set null" }),
+    /** The admin's name at the time, kept even if their profile is deleted. */
+    actorName: varchar("actor_name", { length: 160 }).notNull(),
+    /** e.g. "shop.approved", "listing.hidden", "admin.granted". */
+    action: varchar("action", { length: 40 }).notNull(),
+    targetType: varchar("target_type", { length: 20 }).notNull(),
+    targetId: uuid("target_id"),
+    /** The target's name at the time (shop, listing or person). */
+    targetLabel: varchar("target_label", { length: 300 }),
+    /** Reason or other context, e.g. a rejection reason. */
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("admin_audit_log_created_at_idx").on(t.createdAt.desc()),
+    index("admin_audit_log_target_idx").on(t.targetType, t.targetId),
+  ],
+);

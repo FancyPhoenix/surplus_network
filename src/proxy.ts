@@ -5,31 +5,35 @@ const LOGIN_URL = "/sign-in";
 /** Seller pages send signed-out visitors to the seller sign-in instead. */
 const SELLER_LOGIN_URL = "/seller/sign-in";
 
-const neonAuthProxy = auth.middleware({
-  loginUrl: LOGIN_URL,
-  publicRoutes: [
-    "/",
-    "/sign-in",
-    "/seller/sign-in",
-    "/shops",
-    "/food",
-    "/profile/how-it-works",
-    // Read-only public data behind the public pages above. Routes under these
-    // paths that change data (e.g. POST .../reviews) check the session themselves.
-    "/api/buyer/food",
-    "/api/buyer/shops",
-  ],
-});
+// Created on the first request, not at build time (see src/lib/auth/server.ts).
+let neonAuthProxy: ReturnType<typeof auth.middleware> | undefined;
+const getNeonAuthProxy = () =>
+  (neonAuthProxy ??= auth.middleware({
+    loginUrl: LOGIN_URL,
+    publicRoutes: [
+      "/",
+      "/sign-in",
+      "/seller/sign-in",
+      "/shops",
+      "/food",
+      "/profile/how-it-works",
+      // Read-only public data behind the public pages above. Routes under these
+      // paths that change data (e.g. POST .../reviews) check the session themselves.
+      "/api/buyer/food",
+      "/api/buyer/shops",
+    ],
+  }));
 
 /**
  * Neon Auth runs on every request (it also refreshes session cookies). For a
  * signed-out API call it would redirect to the sign-in page, which a fetch()
  * caller can't use, so API requests get a JSON 401 instead. Pages still
  * redirect to sign-in: seller pages to the seller sign-in, so a shop owner
- * lands back on their shop rather than on the buyer flow.
+ * lands back on their shop rather than on the buyer flow. The page they were
+ * opening goes along as ?next=…, so sign-in can return them there.
  */
 export default async function proxy(request: NextRequest) {
-  const response = await neonAuthProxy(request);
+  const response = await getNeonAuthProxy()(request);
 
   const isApi = request.nextUrl.pathname.startsWith("/api/");
   const location = response.headers.get("location");
@@ -42,12 +46,14 @@ export default async function proxy(request: NextRequest) {
   if (!isLoginRedirect) return response;
 
   if (!isApi) {
-    if (!request.nextUrl.pathname.startsWith("/seller/")) return response;
-    const sellerLogin = NextResponse.redirect(new URL(SELLER_LOGIN_URL, request.url), response.status);
+    const { pathname, search } = request.nextUrl;
+    const login = new URL(pathname.startsWith("/seller/") ? SELLER_LOGIN_URL : LOGIN_URL, request.url);
+    if (pathname !== "/") login.searchParams.set("next", pathname + search);
+    const redirect = NextResponse.redirect(login, response.status);
     for (const cookie of response.headers.getSetCookie()) {
-      sellerLogin.headers.append("Set-Cookie", cookie);
+      redirect.headers.append("Set-Cookie", cookie);
     }
-    return sellerLogin;
+    return redirect;
   }
 
   const unauthorized = NextResponse.json(

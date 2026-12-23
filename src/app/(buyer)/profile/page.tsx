@@ -4,6 +4,7 @@ import {
   FileText,
   Mail,
   MapPin,
+  ShieldCheck,
   Store,
   UserRound,
   type LucideIcon,
@@ -14,6 +15,7 @@ import { LogOutButton } from "@/components/buyer/profile/log-out-button";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
 import { formatKyat } from "@/lib/format";
 import { getBuyerProfile, type BuyerProfile } from "@/lib/buyer/profile";
+import { getAdminAccess } from "@/lib/auth/admin";
 import { getDb } from "@/db";
 import { savedShops } from "@/db/schema";
 import { count, eq } from "drizzle-orm";
@@ -53,6 +55,27 @@ function statsFor(buyer: BuyerProfile) {
   ];
 }
 
+/** Only for admins: the way into the admin panel. */
+function AdminPanelLink() {
+  return (
+    <Link
+      href="/admin"
+      className="flex items-center gap-3 rounded-card border border-ink-200 bg-white p-4 hover:bg-ink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-900 text-white">
+        <ShieldCheck aria-hidden="true" className="size-5" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-body font-extrabold text-ink-900">Admin panel</span>
+        <span className="text-caption font-medium text-ink-600">
+          Approve shops, handle reports and manage admins.
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 text-ink-400" />
+    </Link>
+  );
+}
+
 function OwnShopCta() {
   return (
     <section
@@ -75,7 +98,9 @@ function OwnShopCta() {
 function MobileProfile({
   buyer,
   stats,
+  isAdmin,
 }: {
+  isAdmin: boolean;
   buyer: BuyerProfile;
   stats: { value: string; label: string; accent: boolean }[];
 }) {
@@ -161,6 +186,8 @@ function MobileProfile({
           </ul>
         </nav>
 
+        {isAdmin && <AdminPanelLink />}
+
         <OwnShopCta />
 
         <LogOutButton
@@ -175,7 +202,9 @@ function MobileProfile({
 function DesktopProfile({
   buyer,
   stats,
+  isAdmin,
 }: {
+  isAdmin: boolean;
   buyer: BuyerProfile;
   stats: { value: string; label: string; accent: boolean }[];
 }) {
@@ -240,6 +269,8 @@ function DesktopProfile({
           </div>
         </div>
 
+        {isAdmin && <AdminPanelLink />}
+
         <OwnShopCta />
       </div>
     </div>
@@ -248,6 +279,7 @@ function DesktopProfile({
 
 export default async function ProfilePage() {
   const buyer = await getBuyerProfile();
+  const isAdmin = (await getAdminAccess()).status === "admin";
 
   let savedCount = 0;
   if (buyer.id) {
@@ -270,8 +302,8 @@ export default async function ProfilePage() {
 
   return (
     <>
-      <MobileProfile buyer={buyer} stats={stats} />
-      <DesktopProfile buyer={buyer} stats={stats} />
+      <MobileProfile buyer={buyer} stats={stats} isAdmin={isAdmin} />
+      <DesktopProfile buyer={buyer} stats={stats} isAdmin={isAdmin} />
     </>
   );
 }
