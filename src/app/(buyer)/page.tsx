@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FoodCard } from "@/components/buyer/food-card";
 import { HomeFilters } from "@/components/buyer/home/home-filters";
 import { HomeHero } from "@/components/buyer/home/home-hero";
-import { getBuyerProfile } from "@/lib/buyer/profile";
+import { getBuyerProfile, getHeaderInfo } from "@/lib/buyer/profile";
 import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 import {
   availableCounts,
@@ -16,6 +16,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const buyerCoords = await getCurrentBuyerCoordinates();
   const listings = await findNearbyFood(filters, buyerCoords ?? undefined);
   const buyer = await getBuyerProfile();
+  const { locationLabel } = await getHeaderInfo();
+  const order = buyerCoords
+    ? `Nearest to ${locationLabel || "you"} first`
+    : "Newest first";
 
   // Keep the active tab and category when searching.
   const keepParams: Record<string, string> = {};
@@ -47,7 +51,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   Food will be removed when sold out or time ends
                 </span>
                 <span className="hidden lg:inline">
-                  Nearest first · removed when sold out or time ends
+                  {order} · removed when sold out or time ends
                 </span>
               </p>
             </div>

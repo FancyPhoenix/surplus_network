@@ -1,4 +1,5 @@
 import { and, count, eq, sql } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "@/db";
 import { orders, profiles } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
@@ -44,9 +45,9 @@ export type HeaderInfo = {
 /**
  * What the buyer header shows: avatar initials and whether a location is
  * saved. Reads the profile without creating one, since it runs on every
- * buyer page.
+ * buyer page. Cached per request, so the header and the page share one read.
  */
-export async function getHeaderInfo(): Promise<HeaderInfo> {
+export const getHeaderInfo = cache(async function getHeaderInfo(): Promise<HeaderInfo> {
   try {
     const { data: session } = await auth.getSession();
     const user = session?.user;
@@ -83,7 +84,7 @@ export async function getHeaderInfo(): Promise<HeaderInfo> {
   } catch {
     return { initials: null, hasLocation: false, locationLabel: null };
   }
-}
+});
 
 export const DISPLAY_NAME_MAX = 60;
 

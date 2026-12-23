@@ -9,6 +9,7 @@ import {
   shopRepository,
 } from "@/lib/buyer/shops";
 import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
+import { getHeaderInfo } from "@/lib/buyer/profile";
 
 export const metadata: Metadata = { title: "Shops | Surplus Network" };
 
@@ -16,6 +17,8 @@ export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
   const filters = parseShopFilters(await searchParams);
   const buyerCoords = await getCurrentBuyerCoordinates();
   const shops = await shopRepository.list(filters, buyerCoords ?? undefined);
+  const { locationLabel } = await getHeaderInfo();
+  const nearest = `Nearest to ${locationLabel || "your location"} first`;
 
   const keepParams: Record<string, string> =
     filters.category === "all" ? {} : { category: filters.category };
@@ -29,10 +32,8 @@ export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
         <p className="text-body-sm text-ink-600 lg:text-body">
           {buyerCoords ? (
             <>
-              <span className="lg:hidden">Nearest to your location first</span>
-              <span className="hidden lg:inline">
-                Nearest to your location first · approved shops only
-              </span>
+              <span className="lg:hidden">{nearest}</span>
+              <span className="hidden lg:inline">{nearest} · approved shops only</span>
             </>
           ) : (
             <>

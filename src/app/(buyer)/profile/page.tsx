@@ -32,7 +32,7 @@ type SettingsRow = {
 function settingsRowsFor(buyer: BuyerProfile): SettingsRow[] {
   return [
     { label: "Display name", icon: UserRound, value: buyer.name || "Not set", href: "/profile/name" },
-    { label: "Location", icon: MapPin, value: buyer.hasLocation ? "Saved" : "Not set", href: "/profile/location" },
+    { label: "Location", icon: MapPin, value: buyer.hasLocation ? buyer.locationLabel || "Saved" : "Not set", href: "/profile/location" },
     { label: "How it works", icon: CircleQuestionMark, href: "/profile/how-it-works" },
     { label: "Terms & privacy", icon: FileText, href: null },
   ];
