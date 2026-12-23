@@ -11,8 +11,6 @@ const neonAuthProxy = auth.middleware({
     "/seller/sign-in",
     "/shops",
     "/food",
-    "/allow-location",
-    "/location-required",
     "/profile/how-it-works",
     // Read-only public data behind the public pages above. Routes under these
     // paths that change data (e.g. POST .../reviews) check the session themselves.

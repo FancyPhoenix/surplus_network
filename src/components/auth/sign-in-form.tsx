@@ -18,7 +18,9 @@ const roleOptions: { value: SignInRole; label: string; href: string }[] = [
 /** Role toggle, email + OTP sign-in using Neon Managed Auth. */
 export function SignInForm({ role }: { role: SignInRole }) {
   const router = useRouter();
-  const destination = role === "seller" ? "/seller/shop-owner-home" : "/";
+  // Buyers continue to the location step (skipped automatically once a
+  // location is saved); sellers set their shop location when registering.
+  const destination = role === "seller" ? "/seller/shop-owner-home" : "/allow-location";
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [sent, setSent] = useState(false);

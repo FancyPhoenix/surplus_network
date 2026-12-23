@@ -166,6 +166,14 @@ export function LocationAccessCard({ variant, content }: Props) {
             </p>
           ) : null}
 
+          {/* Without location, food isn't sorted by distance; the header keeps offering "Set your location". */}
+          <Link
+            href="/"
+            className={`mt-3 rounded-lg px-3 py-2 text-body-sm font-bold text-ink-600 hover:bg-ink-100 hover:text-ink-900 ${focusClasses}`}
+          >
+            {content.skipLabel}
+          </Link>
+
           {!isRequired ? <div className="h-3 lg:hidden" /> : null}
         </div>
       </div>
