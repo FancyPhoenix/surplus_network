@@ -9,6 +9,7 @@ import { and, count, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
+import { attachListingPhotos } from "@/lib/photos";
 
 export type FoodCategory =
   | "bakery"
@@ -48,6 +49,8 @@ export type FoodListing = {
   allergens: string[];
   /** Set once the last item is taken. */
   soldOutAt: string | null;
+  /** Short-lived signed URL of the cover photo; null shows the placeholder. */
+  photoUrl?: string | null;
   /** Attached by the DB loaders so cards and detail pages can show the shop. */
   shop?: FoodShop;
 };
@@ -194,7 +197,7 @@ export async function getListingsForShop(
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
     .where(and(eq(listingsTable.shopId, shopId), eq(shops.isApproved, true)));
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
+  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
 
 /** Available listings, optionally narrowed by category or query filter. */
@@ -223,7 +226,7 @@ export async function getAvailableListings(
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
     .where(and(...conditions));
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
+  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
 
 export async function findFoodById(
@@ -248,7 +251,9 @@ export async function findFoodById(
     )
     .limit(1);
 
-  return rows.length === 0 ? null : toFoodListing(rows[0].listing, rows[0].shop, buyerCoords);
+  if (rows.length === 0) return null;
+  const [food] = await attachListingPhotos([toFoodListing(rows[0].listing, rows[0].shop, buyerCoords)]);
+  return food;
 }
 
 /** Looks up a listing for the sold-out screen, regardless of availability. */
@@ -269,7 +274,8 @@ export async function findSoldOutFoodById(
   if (rows.length === 0) return null;
   const { listing, shop } = rows[0];
   if (listing.status === "archived" || !shop.isApproved) return null;
-  return toFoodListing(listing, shop, buyerCoords);
+  const [food] = await attachListingPhotos([toFoodListing(listing, shop, buyerCoords)]);
+  return food;
 }
 
 /** Other food still available, nearest first, for the sold-out screen. */
@@ -297,7 +303,7 @@ export async function findSimilarFood(
     )
     .limit(limit);
 
-  return rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords));
+  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
 
 /** Food still available to pick up, per tab, for the tab counters. */
@@ -399,5 +405,6 @@ export async function findNearbyFood(
 
   const offset = filters.offset ?? 0;
   const limit = filters.limit ?? 50;
-  return mapped.slice(offset, offset + limit);
+  // Sign photos only for the page being returned.
+  return attachListingPhotos(mapped.slice(offset, offset + limit));
 }

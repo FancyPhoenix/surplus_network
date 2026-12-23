@@ -8,6 +8,8 @@ import {
   readJsonObject,
 } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
+import { listingPhotoKeys } from "@/lib/photos";
+import { deletePhotos } from "@/lib/storage";
 import { requireShopManager, requireShopStaff } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
@@ -107,6 +109,7 @@ export async function DELETE(_req: Request, { params }: RouteContext) {
   const auth = await requireShopManager(listing[0].shopId);
   if (auth instanceof Response) return auth;
 
+  const photoKeys = await listingPhotoKeys([id]);
   let deleted: { id: string }[];
   try {
     deleted = await db
@@ -125,5 +128,6 @@ export async function DELETE(_req: Request, { params }: RouteContext) {
 
   if (deleted.length === 0) return jsonError("Listing not found", 404);
 
+  await deletePhotos(photoKeys);
   return Response.json({ ok: true });
 }

@@ -2,6 +2,7 @@ import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { and, count, eq, gt, ilike, sql, type SQL } from "drizzle-orm";
 import { jsonError, optionalText } from "@/lib/api/validation";
+import { attachListingPhotos } from "@/lib/photos";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -119,7 +120,8 @@ export async function GET(req: Request) {
 
   return Response.json(
     {
-      listings: listings.map(({ listing }) => toListingResponse(listing)),
+      // photoUrl: a short-lived signed URL of the cover photo, or null.
+      listings: await attachListingPhotos(listings.map(({ listing }) => toListingResponse(listing))),
       pagination: {
         limit,
         offset,

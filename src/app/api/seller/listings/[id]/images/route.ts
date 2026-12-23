@@ -1,14 +1,25 @@
 import { getDb } from "@/db";
 import { listings, listingImages } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { isUuid, jsonError, readJsonObject, optionalText } from "@/lib/api/validation";
+import { asc, eq } from "drizzle-orm";
+import { isUuid, jsonError } from "@/lib/api/validation";
 import { requireShopStaff } from "@/lib/seller/auth";
+import { deletePhotos, isPhotoKey, photoUrl, uploadPhoto } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_IMAGES_PER_LISTING = 5;
 
+async function findListing(id: string) {
+  const [listing] = await getDb()
+    .select({ id: listings.id, shopId: listings.shopId })
+    .from(listings)
+    .where(eq(listings.id, id))
+    .limit(1);
+  return listing;
+}
+
+/** The listing's photos in order, each with a short-lived signed URL. */
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -16,20 +27,14 @@ export async function GET(
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
 
-  const db = getDb();
-  const listing = await db
-    .select({ id: listings.id, shopId: listings.shopId })
-    .from(listings)
-    .where(eq(listings.id, id))
-    .limit(1);
+  const listing = await findListing(id);
+  if (!listing) return jsonError("Listing not found", 404);
 
-  if (listing.length === 0) return jsonError("Listing not found", 404);
-
-  // Enforce shop ownership.
-  const auth = await requireShopStaff(listing[0].shopId);
+  // Enforce shop membership.
+  const auth = await requireShopStaff(listing.shopId);
   if (auth instanceof Response) return auth;
 
-  const images = await db
+  const images = await getDb()
     .select({
       id: listingImages.id,
       storagePath: listingImages.storagePath,
@@ -37,13 +42,23 @@ export async function GET(
     })
     .from(listingImages)
     .where(eq(listingImages.listingId, id))
-    .orderBy(listingImages.position);
+    .orderBy(asc(listingImages.position), asc(listingImages.createdAt));
 
-  return Response.json(images, {
-    headers: { "Cache-Control": "no-store" },
-  });
+  const withUrls = await Promise.all(
+    images.map(async ({ storagePath, ...image }) => ({
+      ...image,
+      url: isPhotoKey(storagePath, "listings", listing.shopId) ? await photoUrl(storagePath) : null,
+    })),
+  );
+
+  return Response.json(withUrls, { headers: { "Cache-Control": "no-store" } });
 }
 
+/**
+ * Adds a photo: multipart form data with a `photo` file (JPEG, PNG or WebP,
+ * max 4 MB) and an optional `position`. The server uploads it, so a client
+ * can never attach a storage key of its own choosing.
+ */
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -51,30 +66,22 @@ export async function POST(
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
 
-  const db = getDb();
-  const listing = await db
-    .select({ id: listings.id, shopId: listings.shopId })
-    .from(listings)
-    .where(eq(listings.id, id))
-    .limit(1);
+  const listing = await findListing(id);
+  if (!listing) return jsonError("Listing not found", 404);
 
-  if (listing.length === 0) return jsonError("Listing not found", 404);
-
-  // Enforce shop ownership.
-  const auth = await requireShopStaff(listing[0].shopId);
+  // Enforce shop membership.
+  const auth = await requireShopStaff(listing.shopId);
   if (auth instanceof Response) return auth;
 
-  const body = await readJsonObject(req);
-  if (!body) return jsonError("Expected a JSON object.");
-
-  const storagePath = optionalText(body.storagePath, 500);
-  if (!storagePath) {
-    return jsonError("storagePath is required.");
+  const form = await req.formData().catch(() => null);
+  const photo = form?.get("photo");
+  if (!form || !photo || typeof photo === "string") {
+    return jsonError('Send multipart form data with a "photo" file.');
   }
 
-  const positionRaw = body.position;
+  const positionRaw = form.get("position");
   let position: number | undefined;
-  if (positionRaw !== undefined && positionRaw !== null) {
+  if (positionRaw !== null && positionRaw !== "") {
     const parsed = Number(positionRaw);
     if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000) {
       return jsonError("Position must be a whole number between 0 and 1000.");
@@ -82,25 +89,32 @@ export async function POST(
     position = parsed;
   }
 
+  const db = getDb();
   const existing = await db
     .select({ id: listingImages.id })
     .from(listingImages)
     .where(eq(listingImages.listingId, id));
-
   if (existing.length >= MAX_IMAGES_PER_LISTING) {
     return jsonError("Maximum of 5 images per listing.", 400);
   }
 
-  const [image] = await db
-    .insert(listingImages)
-    .values({
-      listingId: id,
-      storagePath,
-      position: position ?? existing.length,
-    })
-    .returning({ id: listingImages.id, storagePath: listingImages.storagePath, position: listingImages.position });
+  const upload = await uploadPhoto(photo, "listings", listing.shopId);
+  if (!upload.ok) return jsonError(upload.message);
 
-  if (!image) return jsonError("Failed to add image.", 500);
+  let image: { id: string; position: number } | undefined;
+  try {
+    [image] = await db
+      .insert(listingImages)
+      .values({ listingId: id, storagePath: upload.key, position: position ?? existing.length })
+      .returning({ id: listingImages.id, position: listingImages.position });
+  } catch (error) {
+    await deletePhotos([upload.key]);
+    throw error;
+  }
+  if (!image) {
+    await deletePhotos([upload.key]);
+    return jsonError("Failed to add image.", 500);
+  }
 
-  return Response.json(image, { status: 201 });
+  return Response.json({ ...image, url: await photoUrl(upload.key) }, { status: 201 });
 }

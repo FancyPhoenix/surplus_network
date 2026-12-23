@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Navigation } from "lucide-react";
+import { StoredPhoto } from "@/components/stored-photo";
 import { FoodCard } from "./food-card";
 import type { DemoShopProfile } from "./shop-profile-data";
 
@@ -39,13 +40,17 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-10">
           <section className="flex w-full flex-col gap-3.5 rounded-2xl border border-ink-200 bg-white p-4 shadow-card lg:w-100 lg:shrink-0 lg:self-stretch">
             <div className="flex items-center gap-3">
-              <div className="flex size-15 shrink-0 items-center justify-center rounded-card bg-brand-100">
-                <Image
-                  src={`${iconBase}/store.svg`}
-                  alt=""
-                  width={28}
-                  height={28}
-                />
+              <div className="relative flex size-15 shrink-0 items-center justify-center overflow-hidden rounded-card bg-brand-100">
+                {shop.photoUrl ? (
+                  <StoredPhoto src={shop.photoUrl} sizes="60px" />
+                ) : (
+                  <Image
+                    src={`${iconBase}/store.svg`}
+                    alt=""
+                    width={28}
+                    height={28}
+                  />
+                )}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">

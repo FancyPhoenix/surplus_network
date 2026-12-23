@@ -48,6 +48,8 @@ export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsFor
   const [phone, setPhone] = useState(initial.phone);
   const [photoName, setPhotoName] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  // A newly picked file wins; otherwise show the stored photo.
+  const shownPhoto = photoPreviewUrl ?? initial.photoUrl;
 
   useEffect(() => {
     return () => {
@@ -151,7 +153,7 @@ export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsFor
         <label
           htmlFor="shop-photo"
           className={`relative flex min-h-[150px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-btn bg-brand-100 ${
-            photoPreviewUrl ? "p-0" : "gap-3 p-4"
+            shownPhoto ? "p-0" : "gap-3 p-4"
           } ${errorFor("shopPhoto") ? "ring-2 ring-danger-500" : ""} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`}
         >
           <input
@@ -171,10 +173,10 @@ export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsFor
             aria-describedby={errorFor("shopPhoto") ? "shop-photo-error" : undefined}
             className="absolute inset-0 z-20 size-full cursor-pointer opacity-0"
           />
-          {photoPreviewUrl ? (
+          {shownPhoto ? (
             <Image
-              src={photoPreviewUrl}
-              alt="Selected shop photo preview"
+              src={shownPhoto}
+              alt={photoPreviewUrl ? "Selected shop photo preview" : "Current shop photo"}
               fill
               unoptimized
               className="object-cover"
@@ -183,7 +185,7 @@ export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsFor
             <>
               <Image src="/icons/edit-shop-details/image.svg" alt="" width={36} height={36} />
               <span className="max-w-full truncate px-4 text-caption font-semibold text-ink-600">
-                Current shop photo
+                Add a shop photo
               </span>
             </>
           )}

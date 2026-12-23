@@ -103,7 +103,8 @@ export type PostFoodInput = {
   shopId: string;
   kind: SellingType;
   name: string;
-  photoName: string;
+  /** Uploaded to object storage by the backend. */
+  photo: File;
   quantity: number;
   quantityLabel: string;
   pickupTime: string;
@@ -179,7 +180,7 @@ export type RegisterShopInput = {
   shopType: ShopTypeSlug;
   address: string;
   phone: string;
-  photoName?: string;
+  photo?: File;
   latitude?: number;
   longitude?: number;
 };
@@ -187,6 +188,8 @@ export type RegisterShopInput = {
 /** One listing, shaped for the "Edit food" form. */
 export type SellerEditFood = {
   id: string;
+  /** Signed URL of the current cover photo; null when there is none yet. */
+  photoUrl: string | null;
   shopName: string;
   approvalLabel: string;
   statusLine: string;
@@ -225,7 +228,8 @@ export type EditFoodInput = {
   id: string;
   kind: SellingType;
   name: string;
-  photoName?: string;
+  /** A new photo replaces the listing's cover photo. */
+  photo?: File;
   normalPrice?: number;
   yourPrice?: number;
   safeToEat?: boolean;
@@ -251,6 +255,8 @@ export type ShopDetailsForEdit = {
   shopType: ShopTypeSlug;
   address: string;
   phone: string;
+  /** Signed URL of the current photo; null when there is none yet. */
+  photoUrl: string | null;
 };
 
 export const editShopDetailsDemo = {
@@ -267,5 +273,6 @@ export type EditShopDetailsInput = {
   shopType: ShopTypeSlug;
   address: string;
   phone: string;
-  photoName?: string;
+  /** A new photo replaces the shop's photo. */
+  photo?: File;
 };

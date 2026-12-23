@@ -72,7 +72,7 @@ export async function submitPostFood(
     shopId,
     kind,
     name,
-    photoName: photoFile.name,
+    photo: photoFile,
     quantity,
     quantityLabel: kind === "free" ? "Loaves available" : "Boxes available",
     pickupTime,

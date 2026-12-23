@@ -66,7 +66,7 @@ export async function submitShopRegistration(
       shopType,
       address,
       phone,
-      photoName: photoFile.name,
+      photo: photoFile,
       ...(hasLocation ? { latitude, longitude } : {}),
     },
     userId,

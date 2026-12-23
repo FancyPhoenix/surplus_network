@@ -11,6 +11,7 @@ import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
 import { eq, and, ilike, count, sql, type SQL, gt } from "drizzle-orm";
 import { categoryLabel, getListingsForShop, type FoodListingWithShop } from "./food";
+import { shopPhotoUrl } from "@/lib/photos";
 
 export type ShopCategoryFilter = string | "all";
 
@@ -28,6 +29,8 @@ export type ShopSummary = {
   distance: string;
   availableCount: number;
   approved: boolean;
+  /** Short-lived signed URL of the shop photo; null shows the placeholder. */
+  photoUrl: string | null;
 };
 
 export type ShopProfileData = {
@@ -39,6 +42,8 @@ export type ShopProfileData = {
   address: string;
   distance: string;
   listings: FoodListingWithShop[];
+  /** Short-lived signed URL of the shop photo; null shows the placeholder. */
+  photoUrl: string | null;
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -91,7 +96,7 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
   return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean; latitude: string | null; longitude: string | null }, availableCount: number, buyerCoords?: { latitude: number; longitude: number }): ShopSummary {
+function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean; latitude: string | null; longitude: string | null }, availableCount: number, photoUrl: string | null, buyerCoords?: { latitude: number; longitude: number }): ShopSummary {
   let distanceMeters = 0;
   if (buyerCoords && shop.latitude !== null && shop.longitude !== null) {
     distanceMeters = haversineMeters(buyerCoords.latitude, buyerCoords.longitude, Number(shop.latitude), Number(shop.longitude));
@@ -105,6 +110,7 @@ function toShopSummary(shop: { id: string; name: string; category: string; isApp
     distance: formatDistance(distanceMeters),
     availableCount,
     approved: shop.isApproved,
+    photoUrl,
   };
 }
 
@@ -129,6 +135,7 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
       isApproved: shops.isApproved,
       latitude: shops.latitude,
       longitude: shops.longitude,
+      photoUrl: shops.photoUrl,
     })
     .from(shops)
     .where(and(...conditions));
@@ -147,9 +154,12 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
     countsMap.set(row.shopId, Number(row.count));
   }
 
-  return allShops
-    .map((shop) => toShopSummary(shop, countsMap.get(shop.id) ?? 0, buyerCoords))
-    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+  const summaries = await Promise.all(
+    allShops.map(async (shop) =>
+      toShopSummary(shop, countsMap.get(shop.id) ?? 0, await shopPhotoUrl(shop), buyerCoords),
+    ),
+  );
+  return summaries.sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
 async function getShopProfileFromDb(
@@ -169,6 +179,7 @@ async function getShopProfileFromDb(
       address: shops.address,
       latitude: shops.latitude,
       longitude: shops.longitude,
+      photoUrl: shops.photoUrl,
     })
     .from(shops)
     .where(eq(shops.id, shopId))
@@ -201,6 +212,7 @@ async function getShopProfileFromDb(
     address: shop[0].address,
     distance: formatDistance(distanceMeters),
     listings: shopListings,
+    photoUrl: await shopPhotoUrl(shop[0]),
   };
 }
 

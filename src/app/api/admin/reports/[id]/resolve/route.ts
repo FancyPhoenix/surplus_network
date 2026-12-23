@@ -8,6 +8,8 @@ import {
   readJsonObject,
 } from "@/lib/api/validation";
 import { requireAdmin } from "@/lib/auth/admin";
+import { listingPhotoKeys } from "@/lib/photos";
+import { deletePhotos } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,6 +53,7 @@ export async function POST(
   if (action === "remove") {
     // Deleting the listing cascades to its reports, including this one, so
     // there is no report row left to mark resolved afterwards.
+    const photoKeys = await listingPhotoKeys([listingId]);
     try {
       await db.delete(listings).where(eq(listings.id, listingId));
     } catch (error) {
@@ -62,6 +65,7 @@ export async function POST(
       }
       throw error;
     }
+    await deletePhotos(photoKeys);
     return Response.json({ ok: true, action }, { headers: NO_STORE });
   }
 

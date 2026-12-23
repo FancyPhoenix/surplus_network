@@ -6,7 +6,8 @@
  */
 
 import { getDb } from "@/db";
-import { listings, shops } from "@/db/schema";
+import { listingImages, listings, shops } from "@/db/schema";
+import { deletePhotos, uploadPhoto } from "@/lib/storage";
 import { eq } from "drizzle-orm";
 import type { PostFoodInput } from "./form-shared";
 
@@ -34,27 +35,39 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
     return { ok: false, message: "Choose a valid pick-up time." };
   }
 
-  const [listing] = await db
-    .insert(listings)
-    .values({
-      shopId: input.shopId,
-      name: input.name,
-      kind: input.kind,
-      price: isDiscount ? String(input.yourPrice ?? 0) : null,
-      originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
-      quantityAvailable: input.quantity,
-      quantityLeft: input.quantity,
-      status: "available",
-      pickupUntil,
-      allergens: input.allergens,
-      description: input.description ?? null,
-      safeToEat: !isDiscount && (input.safeToEat ?? false),
-    })
-    .returning({ id: listings.id });
+  const upload = await uploadPhoto(input.photo, "listings", input.shopId);
+  if (!upload.ok) return { ok: false, message: upload.message };
 
-  if (!listing) {
-    return { ok: false, message: "Failed to create listing." };
+  let listingId: string;
+  try {
+    listingId = await db.transaction(async (tx) => {
+      const [listing] = await tx
+        .insert(listings)
+        .values({
+          shopId: input.shopId,
+          name: input.name,
+          kind: input.kind,
+          price: isDiscount ? String(input.yourPrice ?? 0) : null,
+          originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
+          quantityAvailable: input.quantity,
+          quantityLeft: input.quantity,
+          status: "available",
+          pickupUntil,
+          allergens: input.allergens,
+          description: input.description ?? null,
+          safeToEat: !isDiscount && (input.safeToEat ?? false),
+        })
+        .returning({ id: listings.id });
+      await tx
+        .insert(listingImages)
+        .values({ listingId: listing.id, storagePath: upload.key, position: 0 });
+      return listing.id;
+    });
+  } catch (error) {
+    // Nothing was saved, so the uploaded photo is unused.
+    await deletePhotos([upload.key]);
+    throw error;
   }
 
-  return { ok: true, listingId: listing.id };
+  return { ok: true, listingId };
 }

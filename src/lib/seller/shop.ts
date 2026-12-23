@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { shops, profiles, shopMembers } from "@/db/schema";
+import { deletePhotos, uploadPhoto } from "@/lib/storage";
 import type { RegisterShopInput } from "./form-shared";
 
 export * from "./form-shared";
@@ -41,24 +43,43 @@ export async function registerShop(
     profileId = userId;
   }
 
-  const [shop] = await db
-    .insert(shops)
-    .values({
-      createdBy: profileId,
-      name: input.shopName,
-      category: input.shopType,
-      currency: "MMK",
-      address: input.address,
-      phone: input.phone,
-      photoUrl: input.photoName,
-      latitude: input.latitude !== undefined ? String(input.latitude) : null,
-      longitude: input.longitude !== undefined ? String(input.longitude) : null,
-      isActive: true,
-      isApproved: false,
-    })
-    .returning({ id: shops.id });
+  // The id is chosen here so the photo can be stored under the shop's folder.
+  const shopId = randomUUID();
+  let photoKey: string | null = null;
+  if (input.photo) {
+    const upload = await uploadPhoto(input.photo, "shops", shopId);
+    if (!upload.ok) return { ok: false, message: upload.message };
+    photoKey = upload.key;
+  }
 
-  if (!shop) return { ok: false, message: "Failed to create shop." };
+  let shop: { id: string } | undefined;
+  try {
+    [shop] = await db
+      .insert(shops)
+      .values({
+        id: shopId,
+        createdBy: profileId,
+        name: input.shopName,
+        category: input.shopType,
+        currency: "MMK",
+        address: input.address,
+        phone: input.phone,
+        photoUrl: photoKey,
+        latitude: input.latitude !== undefined ? String(input.latitude) : null,
+        longitude: input.longitude !== undefined ? String(input.longitude) : null,
+        isActive: true,
+        isApproved: false,
+      })
+      .returning({ id: shops.id });
+  } catch (error) {
+    await deletePhotos([photoKey]);
+    throw error;
+  }
+
+  if (!shop) {
+    await deletePhotos([photoKey]);
+    return { ok: false, message: "Failed to create shop." };
+  }
 
   await db.insert(shopMembers).values({
     shopId: shop.id,

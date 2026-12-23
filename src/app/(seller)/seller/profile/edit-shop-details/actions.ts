@@ -53,7 +53,7 @@ export async function submitShopDetails(
     shopType,
     address,
     phone,
-    ...(photoFile ? { photoName: photoFile.name } : {}),
+    ...(photoFile ? { photo: photoFile } : {}),
   });
 
   if (!result.ok) return { status: "error", message: result.message };
