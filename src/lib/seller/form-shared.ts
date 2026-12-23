@@ -245,6 +245,14 @@ export type EditShopDetailsState = {
 
 export const initialEditShopDetailsState: EditShopDetailsState = { status: "idle" };
 
+/** The current shop's saved details, to start the edit form with. */
+export type ShopDetailsForEdit = {
+  shopName: string;
+  shopType: ShopTypeSlug;
+  address: string;
+  phone: string;
+};
+
 export const editShopDetailsDemo = {
   shopName: "Shwe Bakery",
   shopType: "bakery" as ShopTypeSlug,

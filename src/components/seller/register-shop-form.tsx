@@ -43,10 +43,11 @@ export function RegisterShopForm() {
     initialRegisterShopState,
   );
   // Controlled so typed values stay put when the server sends back an error.
-  // The Figma examples are the starting values until the backend supplies real ones.
-  const [shopName, setShopName] = useState(registerShopDemo.shopName);
+  // Start empty; the design's examples are shown as placeholders only, so they
+  // can't be submitted by accident.
+  const [shopName, setShopName] = useState("");
   const [shopType, setShopType] = useState<ShopTypeSlug>("bakery");
-  const [address, setAddress] = useState(registerShopDemo.address);
+  const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [photoName, setPhotoName] = useState("");
 
@@ -92,6 +93,7 @@ export function RegisterShopForm() {
           name="shopName"
           type="text"
           value={shopName}
+          placeholder={registerShopDemo.shopName}
           onChange={(event) => setShopName(event.target.value)}
           aria-invalid={Boolean(errorFor("shopName")) || undefined}
           aria-describedby={errorFor("shopName") ? "shop-name-error" : undefined}
@@ -161,6 +163,7 @@ export function RegisterShopForm() {
             name="address"
             rows={2}
             value={address}
+            placeholder={registerShopDemo.address}
             onChange={(event) => setAddress(event.target.value)}
             aria-invalid={Boolean(errorFor("address")) || undefined}
             aria-describedby={errorFor("address") ? "shop-address-error" : undefined}

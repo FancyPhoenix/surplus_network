@@ -1,11 +1,11 @@
 import { MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { getHeaderInitials } from "@/lib/buyer/profile";
+import { getHeaderInfo } from "@/lib/buyer/profile";
 import { BuyerNavigation } from "./buyer-navigation";
 
 export async function BuyerHeader() {
-  const initials = await getHeaderInitials();
+  const { initials, hasLocation } = await getHeaderInfo();
 
   return (
     <header className="border-b border-ink-200 bg-white">
@@ -20,10 +20,14 @@ export async function BuyerHeader() {
             surplus <span className="font-medium text-brand-700">network</span>
           </span>
         </Link>
-        <span className="inline-flex items-center gap-2 rounded-full bg-brand-100 px-2 py-2 text-body-sm font-bold text-brand-700 lg:px-3">
+        {/* Only coordinates are saved (no place name), so show whether one is set. */}
+        <Link
+          href="/profile/location"
+          className="inline-flex items-center gap-2 rounded-full bg-brand-100 px-2 py-2 text-body-sm font-bold text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:px-3"
+        >
           <MapPin aria-hidden="true" size={16} className="text-brand-600" />
-          Sanchaung, Yangon
-        </span>
+          {hasLocation ? "Near your location" : "Set your location"}
+        </Link>
         <BuyerNavigation initials={initials} />
       </div>
     </header>

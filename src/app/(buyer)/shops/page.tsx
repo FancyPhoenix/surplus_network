@@ -27,12 +27,25 @@ export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
           Shops near you
         </h1>
         <p className="text-body-sm text-ink-600 lg:text-body">
-          <span className="lg:hidden">
-            Sanchaung, Yangon · nearest first
-          </span>
-          <span className="hidden lg:inline">
-            Sanchaung, Yangon · nearest first · approved shops only
-          </span>
+          {buyerCoords ? (
+            <>
+              <span className="lg:hidden">Nearest to your location first</span>
+              <span className="hidden lg:inline">
+                Nearest to your location first · approved shops only
+              </span>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/profile/location"
+                className="font-bold text-brand-700 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              >
+                Set your location
+              </Link>{" "}
+              to see the nearest shops first
+              <span className="hidden lg:inline"> · approved shops only</span>
+            </>
+          )}
         </p>
         <SearchForm
           variant="field"

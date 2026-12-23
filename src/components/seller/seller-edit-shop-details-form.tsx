@@ -5,9 +5,9 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { submitShopDetails } from "@/app/(seller)/seller/profile/edit-shop-details/actions";
 import {
   initialEditShopDetailsState,
-  editShopDetailsDemo,
   SHOP_PHOTO_ACCEPT,
   shopTypes,
+  type ShopDetailsForEdit,
   type ShopTypeSlug,
 } from "@/lib/seller/form-shared";
 
@@ -36,15 +36,16 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** Figma "Seller · Edit shop details" form. */
-export function SellerEditShopDetailsForm() {
+export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsForEdit }) {
   const [state, formAction, pending] = useActionState(
     submitShopDetails,
     initialEditShopDetailsState,
   );
-  const [shopName, setShopName] = useState(editShopDetailsDemo.shopName);
-  const [shopType, setShopType] = useState<ShopTypeSlug>(editShopDetailsDemo.shopType);
-  const [address, setAddress] = useState(editShopDetailsDemo.address);
-  const [phone, setPhone] = useState(editShopDetailsDemo.phone);
+  // Start from the shop's saved details (not the design's example values).
+  const [shopName, setShopName] = useState(initial.shopName);
+  const [shopType, setShopType] = useState<ShopTypeSlug>(initial.shopType);
+  const [address, setAddress] = useState(initial.address);
+  const [phone, setPhone] = useState(initial.phone);
   const [photoName, setPhotoName] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
 
