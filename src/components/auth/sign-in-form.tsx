@@ -2,13 +2,10 @@
 
 import { Check, Mail } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { submitSignInCode } from "@/app/(auth)/actions";
-import {
-  initialSignInState,
-  signInDemo,
-  type SignInRole,
-} from "@/lib/auth/sign-in";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth/client";
+import { signInDemo, type SignInRole } from "@/lib/auth/sign-in";
 
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
@@ -18,38 +15,88 @@ const roleOptions: { value: SignInRole; label: string; href: string }[] = [
   { value: "seller", label: "I own a food shop", href: "/seller/sign-in" },
 ];
 
-/** Role toggle, email field and send-code action from the Figma sign-in screens. */
+/** Role toggle, email + OTP sign-in using Neon Managed Auth. */
 export function SignInForm({ role }: { role: SignInRole }) {
-  const roleHref = role === "seller" ? "/seller/sign-in" : "/sign-in";
-  const [state, formAction, pending] = useActionState(
-    submitSignInCode.bind(null, role),
-    initialSignInState,
-  );
-  // Controlled so the typed address stays put when the server returns an error.
+  const router = useRouter();
+  const destination = role === "seller" ? "/seller/shop-owner-home" : "/";
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [sent, setSent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<{ field?: "email" | "otp"; message: string } | null>(null);
 
-  if (state.status === "sent") {
+  async function handleSendCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) return setError({ field: "email", message: "Enter your email address." });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return setError({ field: "email", message: "Enter a valid email address." });
+    setPending(true);
+    try {
+      const { error: err } = await authClient.emailOtp.sendVerificationOtp({ email: normalized, type: "sign-in" });
+      if (err) return setError({ message: err.message || "Could not send code." });
+      setSent(true);
+    } catch {
+      setError({ message: "Could not send code. Please try again." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const code = otp.trim();
+    if (code.length < 6) return setError({ field: "otp", message: "Enter the 6-digit code." });
+    setPending(true);
+    try {
+      const { error: err } = await authClient.signIn.emailOtp({ email: email.trim().toLowerCase(), otp: code });
+      if (err) return setError({ message: err.message || "Invalid or expired code." });
+      router.push(destination);
+      router.refresh();
+    } catch {
+      setError({ message: "Sign-in failed. Please try again." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (sent) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-card border border-ink-200 bg-white p-6 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-brand-100 text-brand-600">
-          <Check aria-hidden="true" className="size-6" strokeWidth={3} />
-        </span>
-        <h2 className="text-title text-ink-900">Check your email</h2>
-        <p className="text-body-sm font-medium text-ink-600">
-          We sent a 6-digit code to{" "}
-          <span className="font-extrabold text-ink-900">{state.email}</span>.
-        </p>
-        <Link
-          href={roleHref}
-          className={`rounded-btn border-[1.5px] border-ink-200 px-4 py-3 text-body font-bold text-ink-900 hover:bg-ink-100 ${focusClasses}`}
-        >
+      <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col items-center gap-2 rounded-card border border-ink-200 bg-white p-6 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-brand-100 text-brand-600">
+            <Check aria-hidden="true" className="size-6" strokeWidth={3} />
+          </span>
+          <h2 className="text-title text-ink-900">Check your email</h2>
+          <p className="text-body-sm font-medium text-ink-600">
+            We sent a 6-digit code to <span className="font-extrabold text-ink-900">{email.trim().toLowerCase()}</span>.
+          </p>
+        </div>
+        <form onSubmit={handleVerify} className="flex flex-col gap-3.5" noValidate>
+          <label htmlFor="sign-in-otp" className="text-body-sm font-bold text-ink-900">6-digit code</label>
+          <input
+            id="sign-in-otp"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="123456"
+            aria-invalid={error?.field === "otp" || undefined}
+            className="w-full rounded-btn border-[1.5px] border-ink-200 bg-white px-3.5 py-3.75 text-body-lg font-medium text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+          />
+          {error?.field === "otp" && <p role="alert" className="text-caption font-semibold text-danger-600">{error.message}</p>}
+          {error && !error.field && <p role="alert" className="rounded-xl bg-danger-100 px-3.5 py-2.5 text-body-sm font-semibold text-danger-600">{error.message}</p>}
+          <button type="submit" disabled={pending} className={`flex w-full items-center justify-center rounded-btn bg-brand-600 px-4 py-3.75 text-button text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}>
+            {pending ? "Verifying…" : "Verify code"}
+          </button>
+        </form>
+        <button type="button" onClick={() => { setSent(false); setOtp(""); setError(null); }} className={`rounded-btn border-[1.5px] border-ink-200 px-4 py-3 text-body font-bold text-ink-900 hover:bg-ink-100 ${focusClasses}`}>
           Use another email
-        </Link>
+        </button>
       </div>
     );
   }
-
-  const error = state.status === "error" ? state : null;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -73,7 +120,7 @@ export function SignInForm({ role }: { role: SignInRole }) {
         })}
       </nav>
 
-      <form action={formAction} className="flex flex-col gap-3.5" noValidate>
+      <form onSubmit={handleSendCode} className="flex flex-col gap-3.5" noValidate>
         <label htmlFor="sign-in-email" className="text-body-sm font-bold text-ink-900">
           Email
         </label>
