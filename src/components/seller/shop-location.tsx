@@ -5,6 +5,8 @@ import { useState } from "react";
 
 type Coordinates = { latitude: number; longitude: number };
 type Status = "idle" | "locating" | "set" | "blocked" | "failed";
+/** The area name shown instead of raw coordinates. */
+type Place = { status: "idle" | "looking" | "found" | "unknown"; label: string | null };
 
 const messages: Partial<Record<Status, string>> = {
   blocked:
@@ -12,10 +14,26 @@ const messages: Partial<Record<Status, string>> = {
   failed: "We couldn’t get your location. Please try again.",
 };
 
-/** Optional shop location card: uses browser geolocation and submits hidden coordinates. */
+/**
+ * Optional shop location card: uses browser geolocation and submits hidden
+ * coordinates. Sellers see the area name (e.g. "Sanchaung, Yangon"), never the
+ * numbers.
+ */
 export function ShopLocation() {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [status, setStatus] = useState<Status>("idle");
+  const [place, setPlace] = useState<Place>({ status: "idle", label: null });
+
+  async function lookUpPlace({ latitude, longitude }: Coordinates) {
+    setPlace({ status: "looking", label: null });
+    try {
+      const res = await fetch(`/api/location/label?lat=${latitude}&lng=${longitude}`);
+      const body = (await res.json()) as { label?: string | null };
+      setPlace(body.label ? { status: "found", label: body.label } : { status: "unknown", label: null });
+    } catch {
+      setPlace({ status: "unknown", label: null });
+    }
+  }
 
   function locate() {
     if (!("geolocation" in navigator)) {
@@ -26,11 +44,10 @@ export function ShopLocation() {
     setStatus("locating");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        setCoordinates({
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-        });
+        const found = { latitude: coords.latitude, longitude: coords.longitude };
+        setCoordinates(found);
         setStatus("set");
+        void lookUpPlace(found);
       },
       (error) =>
         setStatus(error.code === error.PERMISSION_DENIED ? "blocked" : "failed"),
@@ -59,10 +76,14 @@ export function ShopLocation() {
             <p className="text-body font-extrabold text-ink-900">
               {coordinates ? "Location set" : "Not set yet"}
             </p>
-            <p className="text-micro font-medium text-ink-600">
-              {coordinates
-                ? `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`
-                : "Needed for distance and Google Maps directions"}
+            <p className="text-micro font-medium text-ink-600" aria-live="polite">
+              {!coordinates
+                ? "Needed for distance and Google Maps directions"
+                : place.status === "found"
+                  ? `Near ${place.label}`
+                  : place.status === "looking"
+                    ? "Finding the area name…"
+                    : "Saved for distance and directions"}
             </p>
           </div>
         </div>
@@ -79,12 +100,16 @@ export function ShopLocation() {
             width={16}
             height={16}
           />
-          {status === "locating" ? "Locating…" : "I’m at my shop"}
+          {status === "locating" ? "Locating…" : coordinates ? "Update to where I am now" : "I’m at my shop"}
         </button>
       </div>
 
       <input type="hidden" name="latitude" value={coordinates?.latitude ?? ""} />
       <input type="hidden" name="longitude" value={coordinates?.longitude ?? ""} />
+
+      {place.status === "found" && (
+        <p className="text-micro font-medium text-ink-400">Area name from © OpenStreetMap contributors</p>
+      )}
 
       {messages[status] && (
         <p role="status" className="text-caption font-medium text-ink-600">

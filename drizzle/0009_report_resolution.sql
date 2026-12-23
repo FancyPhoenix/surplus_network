@@ -1,3 +1,3 @@
 ALTER TABLE reports
-  ADD COLUMN resolved_at TIMESTAMPTZ,
-  ADD COLUMN resolved_action VARCHAR(20);
+  ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS resolved_action VARCHAR(20);

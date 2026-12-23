@@ -62,6 +62,7 @@ export const profiles = pgTable("profiles", {
   phone: varchar("phone", { length: 32 }),
   latitude: numeric("latitude", { precision: 10, scale: 7 }),
   longitude: numeric("longitude", { precision: 10, scale: 7 }),
+  locationLabel: text("location_label"),
   isAdmin: boolean("is_admin").notNull().default(false),
   ...timestamps,
 });

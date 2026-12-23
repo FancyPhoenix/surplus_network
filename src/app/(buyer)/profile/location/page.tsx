@@ -13,7 +13,7 @@ const cardClasses =
   "flex flex-col gap-3 rounded-card border border-ink-200 bg-white p-4";
 
 export default async function LocationPage() {
-  const { hasLocation } = await getBuyerProfile();
+  const { hasLocation, locationLabel } = await getBuyerProfile();
 
   return (
     <>
@@ -50,11 +50,11 @@ export default async function LocationPage() {
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="text-button text-ink-900">
-                  {hasLocation ? "Location saved" : "Location not set"}
+                  {hasLocation ? locationLabel || "Location saved" : "Location not set"}
                 </p>
                 <p className="text-body-sm font-medium text-ink-600">
                   {hasLocation
-                    ? "Food is sorted by distance from where you saved it."
+                    ? "Food is sorted by distance from this area."
                     : "Save your location to see the nearest food first."}
                 </p>
               </div>

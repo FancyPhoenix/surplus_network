@@ -5,8 +5,15 @@ import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 import { isUuid } from "@/lib/api/validation";
+import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
 
-export type ShopLocationState = { ok: boolean; message?: string; saved?: boolean };
+export type ShopLocationState = {
+  ok: boolean;
+  message?: string;
+  saved?: boolean;
+  /** Area name for the saved spot, e.g. "Sanchaung, Yangon", when one is found. */
+  placeLabel?: string | null;
+};
 
 /** Persists the shop's coordinates from the seller's current location. */
 export async function submitShopLocation(
@@ -40,5 +47,5 @@ export async function submitShopLocation(
     return { ok: false, message: "Shop not found." };
   }
 
-  return { ok: true, saved: true };
+  return { ok: true, saved: true, placeLabel: await reverseGeocodeLabel(latitude, longitude) };
 }

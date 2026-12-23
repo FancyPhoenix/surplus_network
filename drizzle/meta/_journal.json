@@ -1,41 +1,90 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1797231499145,
-      "tag": "0000_create_db_setup_test",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797231592581,
-      "tag": "0001_insert_test_data",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797480000000,
-      "tag": "0002_create_marketplace_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1797870648802,
-      "tag": "0003_foundation_updates",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1797949479856,
-      "tag": "0004_next_talon",
-      "breakpoints": true
-    }
-  ]
+    "version":  "7",
+    "dialect":  "postgresql",
+    "entries":  [
+                    {
+                        "idx":  0,
+                        "version":  "7",
+                        "when":  1797231499145,
+                        "tag":  "0000_create_db_setup_test",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  1,
+                        "version":  "7",
+                        "when":  1797231592581,
+                        "tag":  "0001_insert_test_data",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  2,
+                        "version":  "7",
+                        "when":  1797480000000,
+                        "tag":  "0002_create_marketplace_schema",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  3,
+                        "version":  "7",
+                        "when":  1797870648802,
+                        "tag":  "0003_foundation_updates",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  4,
+                        "version":  "7",
+                        "when":  1797949479856,
+                        "tag":  "0004_next_talon",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  5,
+                        "breakpoints":  true,
+                        "when":  1798000000005,
+                        "version":  "7",
+                        "tag":  "0005_files_table"
+                    },
+                    {
+                        "idx":  6,
+                        "breakpoints":  true,
+                        "when":  1798000000006,
+                        "version":  "7",
+                        "tag":  "0006_buyer_location"
+                    },
+                    {
+                        "idx":  7,
+                        "breakpoints":  true,
+                        "when":  1798000000007,
+                        "version":  "7",
+                        "tag":  "0007_admin_flag"
+                    },
+                    {
+                        "idx":  8,
+                        "breakpoints":  true,
+                        "when":  1798000000008,
+                        "version":  "7",
+                        "tag":  "0008_shop_rejection"
+                    },
+                    {
+                        "idx":  9,
+                        "breakpoints":  true,
+                        "when":  1798000000009,
+                        "version":  "7",
+                        "tag":  "0009_report_resolution"
+                    },
+                    {
+                        "idx":  10,
+                        "breakpoints":  true,
+                        "when":  1798000000010,
+                        "version":  "7",
+                        "tag":  "0010_shop_invites"
+                    },
+                    {
+                        "idx":  11,
+                        "breakpoints":  true,
+                        "when":  1798000000011,
+                        "version":  "7",
+                        "tag":  "0011_buyer_location_label"
+                    }
+                ]
 }

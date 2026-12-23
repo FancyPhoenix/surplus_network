@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { orders, profiles } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { getCurrentBuyerEmail, getCurrentBuyerId } from "./context";
+import { reverseGeocodeLabel } from "./location-label";
 
 /**
  * Buyer data needed by /profile and the shared settings sidebar.
@@ -15,8 +16,9 @@ export type BuyerProfile = {
   name: string;
   email: string;
   initials: string;
-  /** True when the buyer has saved their location (coordinates only, no place name). */
+  /** True when the buyer has saved their location coordinates. */
   hasLocation: boolean;
+  locationLabel: string | null;
   mealsRescuedThisMonth: number;
   savedThisMonthKyats: number;
 };
@@ -36,6 +38,7 @@ export type HeaderInfo = {
   /** Avatar initials; null when signed out. */
   initials: string | null;
   hasLocation: boolean;
+  locationLabel: string | null;
 };
 
 /**
@@ -47,24 +50,38 @@ export async function getHeaderInfo(): Promise<HeaderInfo> {
   try {
     const { data: session } = await auth.getSession();
     const user = session?.user;
-    if (!user?.id) return { initials: null, hasLocation: false };
+    if (!user?.id) return { initials: null, hasLocation: false, locationLabel: null };
 
     const [profile] = await getDb()
       .select({
         displayName: profiles.displayName,
         latitude: profiles.latitude,
         longitude: profiles.longitude,
+        locationLabel: profiles.locationLabel,
       })
       .from(profiles)
       .where(eq(profiles.id, user.id))
       .limit(1);
 
+    const hasLocation = profile?.latitude != null && profile?.longitude != null;
+    let locationLabel = profile?.locationLabel ?? null;
+    if (hasLocation && !locationLabel) {
+      locationLabel = await reverseGeocodeLabel(Number(profile!.latitude), Number(profile!.longitude));
+      if (locationLabel) {
+        void getDb()
+          .update(profiles)
+          .set({ locationLabel })
+          .where(eq(profiles.id, user.id))
+          .catch(() => {});
+      }
+    }
     return {
       initials: initialsFor(profile?.displayName || user.name || "", user.email ?? ""),
-      hasLocation: profile?.latitude != null && profile?.longitude != null,
+      hasLocation,
+      locationLabel,
     };
   } catch {
-    return { initials: null, hasLocation: false };
+    return { initials: null, hasLocation: false, locationLabel: null };
   }
 }
 
@@ -112,6 +129,7 @@ export async function getBuyerProfile(): Promise<BuyerProfile> {
       email,
       initials: initialsFor("", email),
       hasLocation: false,
+      locationLabel: null,
       mealsRescuedThisMonth: 0,
       savedThisMonthKyats: 0,
     };
@@ -124,6 +142,7 @@ export async function getBuyerProfile(): Promise<BuyerProfile> {
       displayName: profiles.displayName,
       latitude: profiles.latitude,
       longitude: profiles.longitude,
+      locationLabel: profiles.locationLabel,
     })
     .from(profiles)
     .where(eq(profiles.id, buyerId))
@@ -137,6 +156,7 @@ export async function getBuyerProfile(): Promise<BuyerProfile> {
       email,
       initials: initialsFor("", email),
       hasLocation: false,
+      locationLabel: null,
       mealsRescuedThisMonth: 0,
       savedThisMonthKyats: 0,
     };
@@ -160,12 +180,22 @@ export async function getBuyerProfile(): Promise<BuyerProfile> {
       ),
     );
 
+  const hasLocation = p.latitude !== null && p.longitude !== null;
+  let locationLabel = p.locationLabel ?? null;
+  if (hasLocation && !locationLabel) {
+    locationLabel = await reverseGeocodeLabel(Number(p.latitude), Number(p.longitude));
+    if (locationLabel) {
+      void db.update(profiles).set({ locationLabel }).where(eq(profiles.id, p.id)).catch(() => {});
+    }
+  }
+
   return {
     id: p.id,
     name,
     email,
     initials: initialsFor(name, email),
-    hasLocation: p.latitude !== null && p.longitude !== null,
+    hasLocation,
+    locationLabel,
     mealsRescuedThisMonth: Number(impact[0]?.mealsRescued ?? 0),
     savedThisMonthKyats: Number(impact[0]?.saved ?? 0),
   };

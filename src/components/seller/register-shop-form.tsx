@@ -3,6 +3,7 @@
 import { Camera, ChevronLeft, ClipboardCheck, Phone, ShieldCheck, Store, Users, UtensilsCrossed } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useActionState,
   useEffect,
@@ -34,11 +35,19 @@ type FormStep = 1 | 2 | 3;
 type Step = "intro" | FormStep;
 
 /** The form, split into three short steps so it never feels like one long form. */
-const STEPS: Record<FormStep, { title: string; hint: string }> = {
-  1: { title: "About your shop", hint: "So buyers know who you are." },
-  2: { title: "Where buyers find you", hint: "Buyers see your address on your shop page." },
-  3: { title: "Help us check your shop", hint: "Our team checks every shop so buyers can trust it." },
+const STEPS: Record<FormStep, { title: string; short: string; hint: string }> = {
+  1: { title: "About your shop", short: "Your shop", hint: "So buyers know who you are." },
+  2: { title: "Where buyers find you", short: "Address", hint: "Buyers see your address on your shop page." },
+  3: { title: "Help us check your shop", short: "Photo & phone", hint: "Our team checks every shop so buyers can trust it." },
 };
+
+/** Steps live in the URL (?step=1..3), so the phone's back button walks back through them. */
+function parseStep(value: string | null): Step {
+  return value === "1" || value === "2" || value === "3" ? (Number(value) as FormStep) : "intro";
+}
+
+/** Position in the history built up by the flow: welcome is 0, step n is n. */
+const indexOf = (step: Step) => (step === "intro" ? 0 : step);
 
 /** Which step holds each field, to jump back when the server finds a problem. */
 const STEP_OF_FIELD: Record<Field, FormStep> = {
@@ -164,24 +173,44 @@ function Intro({ inviteCount, onStart }: { inviteCount: number; onStart: () => v
   );
 }
 
-/** Progress for the three form steps. */
-function Progress({ step }: { step: FormStep }) {
+/** Progress for the three form steps; finished steps can be tapped to go back to them. */
+function Progress({ step, onJump }: { step: FormStep; onJump: (target: FormStep) => void }) {
   return (
-    <div className="flex flex-col gap-2">
+    <nav aria-label="Shop setup steps" className="flex flex-col gap-2">
       <p className="text-caption font-bold text-brand-700">Step {step} of 3</p>
-      <div
-        className="flex gap-1.5"
-        role="progressbar"
-        aria-label="Shop setup progress"
-        aria-valuemin={1}
-        aria-valuemax={3}
-        aria-valuenow={step}
-      >
-        {([1, 2, 3] as const).map((n) => (
-          <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? "bg-brand-600" : "bg-ink-200"}`} />
-        ))}
-      </div>
-    </div>
+      <ol className="flex gap-1.5">
+        {([1, 2, 3] as const).map((n) => {
+          const bar = (
+            <>
+              <span className={`h-1.5 w-full rounded-full ${n <= step ? "bg-brand-600" : "bg-ink-200"}`} />
+              <span
+                className={`text-micro ${n === step ? "font-extrabold text-ink-900" : n < step ? "font-bold text-brand-700" : "font-semibold text-ink-400"}`}
+              >
+                {STEPS[n].short}
+              </span>
+            </>
+          );
+          return (
+            <li key={n} className="flex-1">
+              {n < step ? (
+                <button
+                  type="button"
+                  onClick={() => onJump(n)}
+                  aria-label={`Go back to step ${n}: ${STEPS[n].title}`}
+                  className={`group flex w-full flex-col gap-1.5 rounded-md text-left [&>span:last-child]:group-hover:underline ${focusClasses}`}
+                >
+                  {bar}
+                </button>
+              ) : (
+                <div className="flex flex-col gap-1.5" aria-current={n === step ? "step" : undefined}>
+                  {bar}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
@@ -193,7 +222,8 @@ function Progress({ step }: { step: FormStep }) {
  */
 export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) {
   const [state, formAction, pending] = useActionState(submitShopRegistration, initialRegisterShopState);
-  const [step, setStep] = useState<Step>("intro");
+  const router = useRouter();
+  const step = parseStep(useSearchParams().get("step"));
   // Controlled so values survive moving between steps and server errors.
   const [shopName, setShopName] = useState("");
   const [shopType, setShopType] = useState<ShopTypeSlug>("bakery");
@@ -204,15 +234,27 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
   const [clientError, setClientError] = useState<{ field: Field; message: string } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  // A server error sends the seller to the step that holds the field.
-  const [seenState, setSeenState] = useState(state);
-  if (state !== seenState) {
-    setSeenState(state);
-    if (state.status === "error") {
-      setClientError(null);
-      setStep(state.field ? STEP_OF_FIELD[state.field] : 3);
-    }
+  // Errors from an earlier step are cleared when the step changes (also via the back button).
+  const [seenStep, setSeenStep] = useState(step);
+  if (step !== seenStep) {
+    setSeenStep(step);
+    setClientError(null);
   }
+
+  // Typed values don't survive a reload, so a reload starts again at the welcome screen.
+  // This runs before Next.js tracks native history calls, so it goes through the router.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("step")) {
+      router.replace(window.location.pathname, { scroll: false });
+    }
+  }, [router]);
+
+  // A server error goes back to the step holding that field (sending only happens on step 3).
+  useEffect(() => {
+    if (state.status !== "error" || !state.field) return;
+    const target = STEP_OF_FIELD[state.field];
+    if (target < 3) window.history.go(target - 3);
+  }, [state]);
 
   useEffect(() => {
     return () => {
@@ -220,8 +262,9 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
     };
   }, [photoPreviewUrl]);
 
-  // Move focus to the new step's heading so screen readers announce it.
+  // Each step starts at the top, with focus on its heading so screen readers announce it.
   useEffect(() => {
+    window.scrollTo({ top: 0 });
     if (step !== "intro") headingRef.current?.focus();
   }, [step]);
 
@@ -245,10 +288,16 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
     return null;
   }
 
-  function goTo(next: Step) {
+  /** Forward: a new history entry, so the back button returns here. */
+  function goForward(next: FormStep) {
     setClientError(null);
-    setStep(next);
-    window.scrollTo({ top: 0 });
+    window.history.pushState(null, "", `?step=${next}`);
+  }
+
+  /** Back to an earlier step, through history, so the browser's back and forward stay in step. */
+  function goBack(target: Step) {
+    const distance = indexOf(step) - indexOf(target);
+    if (distance > 0) window.history.go(-distance);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -265,12 +314,12 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
     // Enter on steps 1–2 continues instead of submitting the whole form.
     if (step !== 3) {
       event.preventDefault();
-      goTo((step + 1) as FormStep);
+      goForward((step + 1) as FormStep);
     }
   }
 
-  const back =
-    step === "intro" ? null : step === 1 ? () => goTo("intro") : () => goTo((step - 1) as FormStep);
+  const previous: Step | null = step === "intro" ? null : step === 1 ? "intro" : ((step - 1) as FormStep);
+  const back = previous === null ? null : () => goBack(previous);
 
   return (
     <div className="min-h-screen bg-ink-100">
@@ -280,7 +329,7 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
             <button
               type="button"
               onClick={back}
-              aria-label="Back to the previous step"
+              aria-label={step === 1 ? "Back to the welcome screen" : "Back to the previous step"}
               className={`flex size-9 shrink-0 items-center justify-center rounded-full bg-ink-100 hover:bg-ink-200 lg:size-10 lg:rounded-xl ${focusClasses}`}
             >
               <ChevronLeft aria-hidden="true" className="size-5 text-ink-900" />
@@ -296,7 +345,7 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
 
       <div className="page-container pt-5 pb-16 lg:pt-10">
         <div className="lg:mx-auto lg:w-full lg:max-w-[720px] lg:rounded-dialog lg:border lg:border-ink-200 lg:bg-white lg:p-8">
-          {step === "intro" && <Intro inviteCount={inviteCount} onStart={() => goTo(1)} />}
+          {step === "intro" && <Intro inviteCount={inviteCount} onStart={() => goForward(1)} />}
 
           <form
             action={formAction}
@@ -307,7 +356,7 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
           >
             {step !== "intro" && (
               <>
-                <Progress step={step} />
+                <Progress step={step} onJump={goBack} />
                 <div className="flex flex-col gap-1">
                   <h2 ref={headingRef} tabIndex={-1} className="text-h3 font-extrabold text-ink-900 outline-none">
                     {STEPS[step].title}
@@ -496,13 +545,26 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
             )}
 
             <div className="fixed inset-x-0 bottom-0 z-10 flex flex-col gap-2 border-t border-ink-200 bg-white px-4 pt-3 pb-[calc(28px+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:pt-2">
-              <button
-                type="submit"
-                disabled={pending}
-                className={`w-full rounded-btn bg-brand-600 px-4 py-3.75 text-button font-extrabold text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}
-              >
-                {step === 3 ? (pending ? "Sending…" : "Send for review") : "Continue"}
-              </button>
+              <div className="flex gap-2.5">
+                {back && (
+                  <button
+                    type="button"
+                    onClick={back}
+                    disabled={pending}
+                    className={`flex items-center justify-center gap-1 rounded-btn border-[1.5px] border-ink-200 bg-white px-4 py-3.5 text-button font-extrabold text-ink-900 hover:bg-ink-100 disabled:opacity-50 ${focusClasses}`}
+                  >
+                    <ChevronLeft aria-hidden="true" className="-ml-1 size-5" />
+                    Back
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className={`flex-1 rounded-btn bg-brand-600 px-4 py-3.75 text-button font-extrabold text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}
+                >
+                  {step === 3 ? (pending ? "Sending…" : "Send for review") : "Continue"}
+                </button>
+              </div>
               <p className="text-center text-micro font-medium text-ink-400">
                 {step === 3 ? "We’ll check your shop, usually within 1 day" : "Your answers are kept as you go"}
               </p>

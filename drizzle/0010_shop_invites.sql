@@ -1,5 +1,5 @@
 -- Team invitations: an owner invites a manager or staff member by email.
--- Hand-written like 0005-0009 (not in meta/_journal.json); see src/db/schema.ts.
+-- Hand-written like 0005-0009 and safe to re-run (IF NOT EXISTS); see src/db/schema.ts.
 
 CREATE TABLE IF NOT EXISTS "shop_invites" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
