@@ -20,12 +20,15 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
   const db = getDb();
 
   const shop = await db
-    .select({ isApproved: shops.isApproved })
+    .select({ isApproved: shops.isApproved, latitude: shops.latitude, longitude: shops.longitude })
     .from(shops)
     .where(eq(shops.id, input.shopId))
     .limit(1);
   if (shop.length === 0 || !shop[0].isApproved) {
     return { ok: false, message: "Your shop must be approved before posting food." };
+  }
+  if (shop[0].latitude === null || shop[0].longitude === null) {
+    return { ok: false, message: "Set your shop location before posting food." };
   }
 
   const isDiscount = input.kind === "discount";

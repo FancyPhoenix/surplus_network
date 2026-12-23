@@ -95,7 +95,7 @@ export async function replaceShopPhoto(shopId: string, photo: File): Promise<Edi
   return withShopPhoto(shopId, photo, async (photoKey) => {
     const result = await getDb()
       .update(shops)
-      .set({ photoUrl: photoKey })
+      .set({ photoUrl: photoKey, rejectedAt: null, rejectionReason: null })
       .where(eq(shops.id, shopId))
       .returning({ id: shops.id });
     return result.length > 0;
@@ -119,6 +119,9 @@ export async function saveShopDetails(
         address: input.address,
         phone: input.phone,
         ...(photoKey ? { photoUrl: photoKey } : {}),
+        // A rejected shop is sent for review again; for others these are already null.
+        rejectedAt: null,
+        rejectionReason: null,
       })
       .where(eq(shops.id, input.shopId))
       .returning({ id: shops.id });

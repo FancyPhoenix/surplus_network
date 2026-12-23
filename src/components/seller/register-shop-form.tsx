@@ -1,8 +1,6 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { submitShopRegistration } from "@/app/(seller)/seller/register-shop/actions";
 import {
@@ -51,30 +49,7 @@ export function RegisterShopForm() {
   const [phone, setPhone] = useState("");
   const [photoName, setPhotoName] = useState("");
 
-  if (state.status === "submitted") {
-    return (
-      <div className="flex flex-col items-center gap-3 rounded-card border border-ink-200 bg-white p-8 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-brand-100 text-brand-600">
-          <CircleCheck aria-hidden="true" className="size-6" strokeWidth={2.5} />
-        </span>
-        <h2 className="text-title font-extrabold text-ink-900">
-          Shop submitted for review
-        </h2>
-        <p className="text-body-sm font-medium text-ink-600">
-          Our team will check your shop — usually within 1 day.
-        </p>
-        <p className="rounded-xl bg-brand-50 px-3 py-2 text-caption font-semibold text-brand-700">
-          Demo shop ID: {state.shopId}
-        </p>
-        <Link
-          href="/seller/sign-in"
-          className={`rounded-btn border-[1.5px] border-ink-200 px-4 py-3 text-body font-bold text-ink-900 hover:bg-ink-100 ${focusClasses}`}
-        >
-          Back to sign in
-        </Link>
-      </div>
-    );
-  }
+  // On success the action redirects to the dashboard ("being verified").
 
   const error = state.status === "error" ? state : null;
   const errorFor = (field: NonNullable<typeof error>["field"]) =>

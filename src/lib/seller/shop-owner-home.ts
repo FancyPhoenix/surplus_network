@@ -3,10 +3,11 @@ import { shops, listings } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { isUuid } from "@/lib/api/validation";
 import { getCurrentShopId } from "./context";
+import { getSellerState } from "./onboarding";
 
 export type ListingKind = "discount" | "free";
 export type ListingStatus = "live" | "hidden" | "last-one";
-export type ShopApprovalStatus = "approved" | "pending";
+export type ShopApprovalStatus = "approved" | "pending" | "rejected";
 
 export type ListingNotice = {
   tone: "danger" | "success";
@@ -42,15 +43,24 @@ export type EndedListing = {
   actionLabel: string;
 };
 
+/** The review banner shown until the shop is approved. */
 export type PendingApproval = {
+  tone: "warn" | "danger";
   bannerTitle: string;
   bannerDetail: string;
-  locationTitle: string;
-  locationTodo: string;
-  locationDetail: string;
-  locationButton: string;
+  /** Rejected shops: where to fix the details and resubmit. */
+  bannerAction?: { label: string; href: string };
   emptyTitle: string;
   emptyDetail: string;
+};
+
+/** Shown while the shop has no location; posting needs one. */
+export type LocationTodo = {
+  title: string;
+  todo: string;
+  detail: string;
+  button: string;
+  href: string;
 };
 
 export type ShopOwnerHome = {
@@ -78,20 +88,56 @@ export type ShopOwnerHome = {
   endedListings: EndedListing[];
   endedCount: number;
   pending?: PendingApproval;
+  locationTodo?: LocationTodo;
 };
 
 const pendingApproval: PendingApproval = {
+  tone: "warn",
   bannerTitle: "Your shop is being verified",
   bannerDetail:
     "To keep fake shops off the app, an admin checks every new shop. You can post food as soon as you are approved (usually within 1 day).",
-  locationTitle: "Set your shop location",
-  locationTodo: "To do · needed before you can post",
-  locationDetail:
-    "Buyers use it to see how far you are and to get directions. Tap “I’m at my shop” next time you’re at your shop.",
-  locationButton: "I’m at my shop",
   emptyTitle: "No food posted yet",
   emptyDetail: "Your live listings will show here.",
 };
+
+/** Rejected: the admin's reason plus a way to fix and resubmit. */
+function rejectedApproval(reason: string | null, canEdit: boolean): PendingApproval {
+  const note = reason ? `Our team’s note: “${reason}”. ` : "";
+  return {
+    tone: "danger",
+    bannerTitle: "Your shop wasn’t approved yet",
+    bannerDetail: canEdit
+      ? `${note}Fix your shop details and save them to send your shop for review again (usually within 1 day).`
+      : `${note}Ask the shop owner to fix the shop details and send the shop for review again.`,
+    ...(canEdit
+      ? { bannerAction: { label: "Fix shop details", href: "/seller/profile/edit-shop-details" } }
+      : {}),
+    emptyTitle: "No food posted yet",
+    emptyDetail: "Your live listings will show here.",
+  };
+}
+
+const locationTodo: LocationTodo = {
+  title: "Set your shop location",
+  todo: "To do · needed before you can post",
+  detail:
+    "Buyers use it to see how far you are and to get directions. Tap “I’m at my shop” next time you’re at your shop.",
+  button: "I’m at my shop",
+  href: "/seller/profile/shop-location",
+};
+
+const approvalLabels: Record<ShopApprovalStatus, string> = {
+  approved: "Approved",
+  pending: "Pending approval",
+  rejected: "Not approved",
+};
+
+function postCtaDetail(status: ShopApprovalStatus, hasLocation: boolean): string {
+  if (status === "approved") {
+    return hasLocation ? "Photo, price, quantity & pick-up time" : "Set your shop location first";
+  }
+  return hasLocation ? "Available after approval" : "Available after approval and shop location";
+}
 
 const kindLabelMap: Record<ListingKind, string> = {
   discount: "Discount",
@@ -150,11 +196,12 @@ function toSellerListing(listing: {
   };
 }
 
-export async function getShopOwnerHome(
-  status: ShopApprovalStatus = "approved",
-): Promise<ShopOwnerHome> {
-  const shopId = await getCurrentShopId();
-  if (!shopId) return emptyHome(status);
+/** The signed-in seller's dashboard; the stage comes from the database. */
+export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
+  const state = await getSellerState();
+  if (!("shopId" in state)) return emptyHome("pending");
+  const shopId = state.shopId;
+  const status: ShopApprovalStatus = state.stage;
 
   const db = getDb();
   const shop = await db
@@ -173,7 +220,7 @@ export async function getShopOwnerHome(
 
   const shopRow = shop[0];
   const shopName = shopRow.name;
-  const isApproved = shopRow.isApproved;
+  const isApproved = status === "approved";
 
   const allListings = await db
     .select()
@@ -236,8 +283,8 @@ export async function getShopOwnerHome(
 
   const home: ShopOwnerHome = {
     shopName,
-    approvalStatus: isApproved ? "approved" : "pending",
-    approvalLabel: isApproved ? "Approved" : "Pending approval",
+    approvalStatus: status,
+    approvalLabel: approvalLabels[status],
     greeting: `Good evening, ${shopName} 👋`,
     stats: {
       livePosts: liveListings.length,
@@ -247,15 +294,18 @@ export async function getShopOwnerHome(
     impactLine: `${rescuedToday} meals rescued today — thank you!`,
     postCta: {
       title: "Post extra food",
-      detail: "Photo, price, quantity & pick-up time",
-      disabled: !isApproved,
+      detail: postCtaDetail(status, state.hasLocation),
+      disabled: !(isApproved && state.hasLocation),
     },
     liveListings,
     endedListings,
     endedCount: endedListings.length,
   };
 
-  if (!isApproved) {
+  if (!state.hasLocation) home.locationTodo = locationTodo;
+  if (status === "rejected") {
+    home.pending = rejectedApproval(state.rejectionReason, state.role !== "staff");
+  } else if (!isApproved) {
     home.pending = pendingApproval;
   } else if (attentionListing) {
     home.needsAttention = {
@@ -272,19 +322,20 @@ function emptyHome(status: ShopApprovalStatus): ShopOwnerHome {
   return {
     shopName: "",
     approvalStatus: status,
-    approvalLabel: status === "approved" ? "Approved" : "Pending approval",
+    approvalLabel: approvalLabels[status],
     greeting: "Good evening 👋",
     stats: { livePosts: 0, itemsLeft: 0, rescuedToday: 0 },
     impactLine: "Welcome! Your first rescued meal is coming soon.",
     postCta: {
       title: "Post extra food",
-      detail: "Available after approval and shop location",
+      detail: postCtaDetail(status, false),
       disabled: true,
     },
     liveListings: [],
     endedListings: [],
     endedCount: 0,
     ...(status === "pending" ? { pending: pendingApproval } : {}),
+    locationTodo,
   };
 }
 

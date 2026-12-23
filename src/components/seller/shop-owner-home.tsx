@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ShopOwnerHome } from "@/lib/seller/shop-owner-home";
@@ -121,15 +122,62 @@ function PostFoodCta({ cta }: { cta: ShopOwnerHome["postCta"] }) {
   );
 }
 
+/** Figma "Set your shop location" card; shown until the shop has a location. */
+function LocationTodoCard({ todo }: { todo: NonNullable<ShopOwnerHome["locationTodo"]> }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-card border border-ink-200 bg-white p-4">
+      <div className="flex items-start gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-warn-100">
+          <Image
+            src="/icons/shop-owner-home/pin.svg"
+            alt=""
+            width={18}
+            height={18}
+          />
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-title font-extrabold text-ink-900">
+            {todo.title}
+          </h2>
+          <p className="text-micro font-bold text-warn-700">
+            {todo.todo}
+          </p>
+        </div>
+      </div>
+      <p className="text-caption font-medium text-ink-600">
+        {todo.detail}
+      </p>
+      <Link
+        href={todo.href}
+        className={`flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 p-3 text-body-sm font-bold text-white hover:bg-brand-700 ${focusClasses}`}
+      >
+        <Image
+          src="/icons/shop-owner-home/locate.svg"
+          alt=""
+          width={16}
+          height={16}
+        />
+        {todo.button}
+      </Link>
+    </section>
+  );
+}
+
 function PendingBody({ data }: { data: ShopOwnerHome }) {
   const pending = data.pending;
+  const rejected = pending?.tone === "danger";
 
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       {pending && (
-        <>
-          <section className="flex flex-col gap-1.5 rounded-card border border-warn-500 bg-warn-100 p-4">
-            <div className="flex items-center gap-2">
+        <section
+          role={rejected ? "alert" : undefined}
+          className={`flex flex-col gap-1.5 rounded-card border p-4 ${rejected ? "border-danger-500 bg-danger-100" : "border-warn-500 bg-warn-100"}`}
+        >
+          <div className="flex items-center gap-2">
+            {rejected ? (
+              <CircleAlert aria-hidden="true" className="size-5.5 shrink-0 text-danger-600" strokeWidth={2.4} />
+            ) : (
               <Image
                 src="/icons/shop-owner-home/clock.svg"
                 alt=""
@@ -137,52 +185,26 @@ function PendingBody({ data }: { data: ShopOwnerHome }) {
                 height={22}
                 className="shrink-0"
               />
-              <h2 className="text-title font-extrabold text-ink-900">
-                {pending.bannerTitle}
-              </h2>
-            </div>
-            <p className="text-body-sm font-medium text-ink-600">
-              {pending.bannerDetail}
-            </p>
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-card border border-ink-200 bg-white p-4">
-            <div className="flex items-start gap-2.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-warn-100">
-                <Image
-                  src="/icons/shop-owner-home/pin.svg"
-                  alt=""
-                  width={18}
-                  height={18}
-                />
-              </span>
-              <div className="flex flex-col gap-0.5">
-                <h2 className="text-title font-extrabold text-ink-900">
-                  {pending.locationTitle}
-                </h2>
-                <p className="text-micro font-bold text-warn-700">
-                  {pending.locationTodo}
-                </p>
-              </div>
-            </div>
-            <p className="text-caption font-medium text-ink-600">
-              {pending.locationDetail}
-            </p>
+            )}
+            <h2 className="text-title font-extrabold text-ink-900">
+              {pending.bannerTitle}
+            </h2>
+          </div>
+          <p className="text-body-sm font-medium text-ink-600">
+            {pending.bannerDetail}
+          </p>
+          {pending.bannerAction && (
             <Link
-              href="/seller/register-shop"
-              className={`flex items-center justify-center gap-1.5 rounded-xl bg-brand-600 p-3 text-body-sm font-bold text-white hover:bg-brand-700 ${focusClasses}`}
+              href={pending.bannerAction.href}
+              className={`mt-1.5 flex items-center justify-center rounded-xl bg-danger-600 p-3 text-body-sm font-bold text-white hover:opacity-90 ${focusClasses}`}
             >
-              <Image
-                src="/icons/shop-owner-home/locate.svg"
-                alt=""
-                width={16}
-                height={16}
-              />
-              {pending.locationButton}
+              {pending.bannerAction.label}
             </Link>
-          </section>
-        </>
+          )}
+        </section>
       )}
+
+      {data.locationTodo && <LocationTodoCard todo={data.locationTodo} />}
 
       <PostFoodCta cta={data.postCta} />
 
@@ -255,6 +277,8 @@ export function ShopOwnerHomeScreen({
               </h1>
               <ImpactLine text={data.impactLine} />
             </div>
+
+            {data.locationTodo && <LocationTodoCard todo={data.locationTodo} />}
 
             <section className="hidden flex-col gap-5 lg:flex lg:flex-row lg:items-stretch">
               <StatPanel stats={data.stats} />

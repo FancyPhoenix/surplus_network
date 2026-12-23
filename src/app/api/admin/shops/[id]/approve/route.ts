@@ -20,7 +20,7 @@ export async function PATCH(
   const db = getDb();
   const updated = await db
     .update(shops)
-    .set({ isApproved: true, approvedAt: new Date() })
+    .set({ isApproved: true, approvedAt: new Date(), rejectedAt: null, rejectionReason: null })
     .where(eq(shops.id, id))
     .returning({ id: shops.id, isApproved: shops.isApproved });
 

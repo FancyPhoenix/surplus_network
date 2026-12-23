@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
 
 const LOGIN_URL = "/sign-in";
+/** Seller pages send signed-out visitors to the seller sign-in instead. */
+const SELLER_LOGIN_URL = "/seller/sign-in";
 
 const neonAuthProxy = auth.middleware({
   loginUrl: LOGIN_URL,
@@ -23,7 +25,8 @@ const neonAuthProxy = auth.middleware({
  * Neon Auth runs on every request (it also refreshes session cookies). For a
  * signed-out API call it would redirect to the sign-in page, which a fetch()
  * caller can't use, so API requests get a JSON 401 instead. Pages still
- * redirect to sign-in.
+ * redirect to sign-in: seller pages to the seller sign-in, so a shop owner
+ * lands back on their shop rather than on the buyer flow.
  */
 export default async function proxy(request: NextRequest) {
   const response = await neonAuthProxy(request);
@@ -36,7 +39,16 @@ export default async function proxy(request: NextRequest) {
     location !== null &&
     new URL(location, request.url).pathname === LOGIN_URL;
 
-  if (!isApi || !isLoginRedirect) return response;
+  if (!isLoginRedirect) return response;
+
+  if (!isApi) {
+    if (!request.nextUrl.pathname.startsWith("/seller/")) return response;
+    const sellerLogin = NextResponse.redirect(new URL(SELLER_LOGIN_URL, request.url), response.status);
+    for (const cookie of response.headers.getSetCookie()) {
+      sellerLogin.headers.append("Set-Cookie", cookie);
+    }
+    return sellerLogin;
+  }
 
   const unauthorized = NextResponse.json(
     { error: "Not authenticated." },
