@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Navigation } from "lucide-react";
 import { StoredPhoto } from "@/components/stored-photo";
+import { categoryLabel } from "@/lib/buyer/food";
 import { FoodCard } from "./food-card";
 import type { DemoShopProfile } from "./shop-profile-data";
 
@@ -11,11 +12,11 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
   return (
     <div className="w-full">
       {/* Cover: mobile keeps the in-cover back button; desktop uses the page-level back link. */}
-      <div className="relative h-42.5 w-full overflow-hidden bg-brand-600 lg:h-45">
+      <div className="relative h-42.5 overflow-hidden bg-brand-600 max-lg:-mx-4 max-lg:-mt-8 lg:h-45 lg:w-full">
         <Link
           href="/shops"
           aria-label="Back to shops"
-          className="absolute left-4 top-12 flex size-10 items-center justify-center rounded-full bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:hidden"
+          className="absolute left-4 top-4 flex size-10 items-center justify-center rounded-full bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:hidden"
         >
           <Image src={`${iconBase}/back.svg`} alt="" width={20} height={20} />
         </Link>
@@ -69,7 +70,7 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
                 </div>
                 <p className="text-body-sm font-medium text-ink-600">
                   {shop.approved ? "Approved shop" : "Pending approval"} ·{" "}
-                  {shop.category}
+                  {categoryLabel(shop.category) || shop.category}
                 </p>
               </div>
             </div>
@@ -106,7 +107,7 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-btn border-1.5 border-brand-600 bg-white px-4 py-3 text-body-lg font-extrabold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-btn border-[1.5px] border-brand-600 bg-white px-4 py-3 text-body-lg font-extrabold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               <Navigation aria-hidden="true" className="size-4" />
               Get directions

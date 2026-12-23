@@ -22,6 +22,9 @@ import { count, eq } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Profile | Surplus Network" };
 
+// Per-user page (reads the session), so never prerender it at build time.
+export const dynamic = "force-dynamic";
+
 type SettingsRow = {
   label: string;
   icon: LucideIcon;

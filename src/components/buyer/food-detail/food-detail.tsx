@@ -44,7 +44,7 @@ export function FoodPhoto({
 
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden rounded-card lg:h-110 lg:w-[min(560px,46%)] lg:shrink-0 lg:rounded-dialog ${
+      className={`relative flex items-center justify-center overflow-hidden max-lg:-mx-4 max-lg:-mt-8 lg:h-110 lg:w-[min(560px,46%)] lg:shrink-0 lg:rounded-dialog ${
         soldOut ? "h-62.5 bg-ink-200" : "h-65 bg-brand-100"
       }`}
     >
