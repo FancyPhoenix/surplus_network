@@ -14,15 +14,14 @@ import { getDb } from "@/db";
 import { shopMembers } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { jsonError } from "@/lib/api/validation";
-import { getCurrentUserId as getSessionUserId } from "./context";
+import {
+  getCurrentShopMembership,
+  getCurrentUserId as getSessionUserId,
+  ROLE_HIERARCHY,
+  type ShopRole,
+} from "./context";
 
-export type ShopRole = "owner" | "manager" | "staff";
-
-export const ROLE_HIERARCHY: Record<ShopRole, number> = {
-  owner: 3,
-  manager: 2,
-  staff: 1,
-};
+export { ROLE_HIERARCHY, type ShopRole };
 
 /** Resolves the current user id from the Neon Auth session. */
 export async function getCurrentUserId(): Promise<string | null> {
@@ -82,9 +81,11 @@ export async function requireShopStaff(shopId: string) {
 }
 
 /**
- * Requires the current user to have at least the given role on ANY shop they
- * are a member of. Returns the shop id and role. Used by routes that operate
- * on "the current user's shop" without a shop id in the URL.
+ * Requires the current user to have at least the given role in THEIR shop: the
+ * one where they hold their highest role. The role is checked in that same shop,
+ * so owning a different shop never counts. Returns the shop id and role. Used
+ * by routes that operate on "the current user's shop" without a shop id in
+ * the URL.
  */
 export async function requireCurrentUserShopRole(
   minimumRole: ShopRole,
@@ -95,21 +96,14 @@ export async function requireCurrentUserShopRole(
   const userId = await getCurrentUserId();
   if (!userId) return jsonError("Not authenticated.", 401);
 
-  const db = getDb();
-  const membership = await db
-    .select({
-      shopId: shopMembers.shopId,
-      role: shopMembers.role,
-    })
-    .from(shopMembers)
-    .where(eq(shopMembers.userId, userId))
-    .limit(1);
-
-  if (membership.length === 0) {
+  // Same shop and role the seller pages use (highest role wins), so the
+  // role checked below is the user's role in the shop being changed.
+  const membership = await getCurrentShopMembership();
+  if (!membership) {
     return jsonError("You are not a member of any shop.", 403);
   }
 
-  const { shopId, role } = membership[0];
+  const { shopId, role } = membership;
   const typedRole = role as ShopRole;
 
   if (ROLE_HIERARCHY[typedRole] < ROLE_HIERARCHY[minimumRole]) {
@@ -122,17 +116,17 @@ export async function requireCurrentUserShopRole(
   return { ok: true, userId, shopId, role: typedRole };
 }
 
-/** Requires owner role on any shop the current user belongs to. */
+/** Requires owner role in the current user's shop (the one where they hold their highest role). */
 export async function requireCurrentUserShopOwner() {
   return requireCurrentUserShopRole("owner");
 }
 
-/** Requires manager or owner role on any shop the current user belongs to. */
+/** Requires manager or owner role in the current user's shop (the one where they hold their highest role). */
 export async function requireCurrentUserShopManager() {
   return requireCurrentUserShopRole("manager");
 }
 
-/** Requires staff or higher on any shop the current user belongs to. */
+/** Requires staff or higher in the current user's shop. */
 export async function requireCurrentUserShopStaff() {
   return requireCurrentUserShopRole("staff");
 }

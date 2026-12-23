@@ -64,6 +64,7 @@ export async function GET(req: Request) {
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    gt(listingsTable.pickupUntil, sql`now()`),
     eq(shops.isApproved, true),
   ];
 

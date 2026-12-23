@@ -206,6 +206,7 @@ export async function getAvailableListings(
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    gt(listingsTable.pickupUntil, sql`now()`),
     eq(shops.isApproved, true),
   ];
 
@@ -241,6 +242,7 @@ export async function findFoodById(
         eq(listingsTable.id, id),
         eq(listingsTable.status, "available"),
         gt(listingsTable.quantityLeft, 0),
+        gt(listingsTable.pickupUntil, sql`now()`),
         eq(shops.isApproved, true),
       ),
     )
@@ -288,6 +290,7 @@ export async function findSimilarFood(
       and(
         eq(listingsTable.status, "available"),
         gt(listingsTable.quantityLeft, 0),
+        gt(listingsTable.pickupUntil, sql`now()`),
         eq(shops.isApproved, true),
         ne(listingsTable.id, id),
       ),
@@ -306,6 +309,7 @@ export async function availableCounts(
   const baseConditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    gt(listingsTable.pickupUntil, sql`now()`),
     eq(shops.isApproved, true),
   ];
 
@@ -350,6 +354,7 @@ export async function findNearbyFood(
   const conditions = [
     eq(listingsTable.status, "available"),
     gt(listingsTable.quantityLeft, 0),
+    gt(listingsTable.pickupUntil, sql`now()`),
     eq(shops.isApproved, true),
   ];
 

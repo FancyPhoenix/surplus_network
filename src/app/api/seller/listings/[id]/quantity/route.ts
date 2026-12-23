@@ -21,7 +21,12 @@ export async function PATCH(
 
   const db = getDb();
   const current = await db
-    .select({ id: listings.id, shopId: listings.shopId })
+    .select({
+      id: listings.id,
+      shopId: listings.shopId,
+      status: listings.status,
+      quantityAvailable: listings.quantityAvailable,
+    })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
@@ -40,9 +45,24 @@ export async function PATCH(
     return jsonError("Quantity must be a whole number between 0 and 99.");
   }
 
+  // quantity_left is the stock still on offer; quantity_available is the total
+  // originally posted, so it only grows if the seller adds more than that.
+  // Running out marks the listing sold out; restocking a sold-out listing
+  // puts it back on sale.
+  const { status, quantityAvailable } = current[0];
+  const soldOut = quantity === 0;
   const updated = await db
     .update(listings)
-    .set({ quantityLeft: quantity, quantityAvailable: quantity })
+    .set({
+      quantityLeft: quantity,
+      quantityAvailable: Math.max(quantityAvailable, quantity),
+      ...(soldOut && status === "available"
+        ? { status: "sold_out" as const, soldOutAt: new Date() }
+        : {}),
+      ...(!soldOut && status === "sold_out"
+        ? { status: "available" as const, soldOutAt: null }
+        : {}),
+    })
     .where(eq(listings.id, id))
     .returning({ id: listings.id });
 

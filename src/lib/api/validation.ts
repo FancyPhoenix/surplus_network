@@ -27,6 +27,20 @@ export function jsonError(message: string, status = 400): Response {
   return Response.json({ error: message }, { status });
 }
 
+/**
+ * True when a database error is a foreign-key violation (Postgres 23503),
+ * e.g. deleting a row that `ON DELETE RESTRICT` rows still point at.
+ * Drizzle may wrap the driver error, so the cause chain is checked too.
+ */
+export function isForeignKeyViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && isRecord(current); depth++) {
+    if (current.code === "23503") return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 /** Required, trimmed text. Returns `null` when absent, empty, or too long. */
 export function requiredText(value: unknown, max = 200): string | null {
   if (typeof value !== "string") return null;
@@ -100,4 +114,19 @@ export function dateValue(value: unknown): Date | null {
 
 export function isSellingKind(value: unknown): value is "discount" | "free" {
   return value === "discount" || value === "free";
+}
+
+/**
+ * Maps a `{ ok, value? } | { ok: false, status, message }` result (as returned
+ * by `src/lib/seller/team.ts`) to an uncached JSON response.
+ */
+export function resultResponse(
+  result: { ok: true; value?: unknown } | { ok: false; status: number; message: string },
+  okStatus = 200,
+): Response {
+  if (!result.ok) return jsonError(result.message, result.status);
+  return Response.json(
+    { ok: true, ...("value" in result ? { data: result.value } : {}) },
+    { status: okStatus, headers: { "Cache-Control": "no-store" } },
+  );
 }

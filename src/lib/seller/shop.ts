@@ -30,14 +30,15 @@ export async function registerShop(
     return { ok: false, message: "You already own a shop." };
   }
 
+  // The profile id must equal the Neon Auth user id: every session lookup
+  // (seller membership, buyer context, admin check) matches on it.
   let profileId = existingProfile[0]?.id;
   if (!profileId) {
-    const [profile] = await db
+    await db
       .insert(profiles)
-      .values({ displayName: input.shopName, phone: input.phone })
-      .returning({ id: profiles.id });
-    if (!profile) return { ok: false, message: "Failed to create profile." };
-    profileId = profile.id;
+      .values({ id: userId, displayName: input.shopName, phone: input.phone })
+      .onConflictDoNothing();
+    profileId = userId;
   }
 
   const [shop] = await db

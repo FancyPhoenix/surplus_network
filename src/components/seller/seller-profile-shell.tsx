@@ -1,4 +1,4 @@
-import { ExternalLink, Eye, FileText, MapPin, Pencil, Store } from "lucide-react";
+import { ExternalLink, Eye, FileText, MapPin, Pencil, Store, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -8,12 +8,13 @@ import { SellerNavigation } from "./shop-owner-navigation";
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
-type Active = "overview" | "edit" | "location" | "terms";
+type Active = "overview" | "edit" | "location" | "team" | "terms";
 
 const menu = (shopPreviewHref: string) => [
   { key: "overview" as const, label: "Shop overview", icon: Store, href: "/seller/profile" },
   { key: "edit" as const, label: "Edit shop details", icon: Pencil, href: "/seller/profile/edit-shop-details" },
   { key: "location" as const, label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
+  { key: "team" as const, label: "Team", icon: Users, href: "/seller/profile/team" },
   { key: "preview" as const, label: "Preview as buyer", icon: Eye, href: shopPreviewHref, external: true },
   { key: "terms" as const, label: "Terms & privacy", icon: FileText, href: "/seller/profile/terms-privacy" },
 ];

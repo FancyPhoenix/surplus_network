@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
-import { getCurrentShopId } from "./context";
+import { getCurrentShopId, getCurrentShopIdForRole } from "./context";
 import {
   formatKs,
   postFoodDemo,
@@ -79,8 +79,10 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
     return { ok: false, message: "This post no longer exists." };
   }
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) return { ok: false, message: "No shop found." };
+  if (!(await getCurrentShopId())) return { ok: false, message: "No shop found." };
+  // Changing a listing needs the manager role or higher, as in /api/seller/listings/[id].
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { ok: false, message: "You need to be the shop owner or a manager to do this." };
 
   const db = getDb();
   const isDiscount = input.kind === "discount";
@@ -120,8 +122,10 @@ export async function deleteFoodListing(id: string): Promise<EditFoodResult> {
     return { ok: false, message: "This post no longer exists." };
   }
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) return { ok: false, message: "No shop found." };
+  if (!(await getCurrentShopId())) return { ok: false, message: "No shop found." };
+  // Changing a listing needs the manager role or higher, as in /api/seller/listings/[id].
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { ok: false, message: "You need to be the shop owner or a manager to do this." };
 
   const db = getDb();
   const result = await db

@@ -25,21 +25,60 @@ export async function getCurrentUserId(): Promise<string | null> {
   return null;
 }
 
-export async function getCurrentShopId(): Promise<string | null> {
+export type ShopRole = "owner" | "manager" | "staff";
+
+export const ROLE_HIERARCHY: Record<ShopRole, number> = {
+  owner: 3,
+  manager: 2,
+  staff: 1,
+};
+
+/**
+ * The current user's shop and their role in that shop. When the user belongs
+ * to several shops, the membership with the highest role wins (an owned shop
+ * before a managed one, before a staffed one).
+ */
+export async function getCurrentShopMembership(): Promise<
+  { shopId: string; role: ShopRole } | null
+> {
   const userId = await getCurrentUserId();
   if (!userId) return null;
 
   const db = getDb();
-  const membership = await db
+  const memberships = await db
     .select({ shopId: shopMembers.shopId, role: shopMembers.role })
     .from(shopMembers)
     .where(eq(shopMembers.userId, userId));
 
-  if (membership.length === 0) return null;
+  if (memberships.length === 0) return null;
 
-  // Prefer an owner membership; otherwise return the first membership.
-  const ownerMembership = membership.find((m) => m.role === "owner");
-  return ownerMembership ? ownerMembership.shopId : membership[0].shopId;
+  const best = memberships.reduce((a, b) =>
+    ROLE_HIERARCHY[b.role as ShopRole] > ROLE_HIERARCHY[a.role as ShopRole] ? b : a,
+  );
+  return { shopId: best.shopId, role: best.role as ShopRole };
+}
+
+/**
+ * The current user's shop id, for reading. Any member (staff or higher) gets
+ * it. Use `getCurrentShopIdForRole()` before changing anything.
+ */
+export async function getCurrentShopId(): Promise<string | null> {
+  const membership = await getCurrentShopMembership();
+  return membership?.shopId ?? null;
+}
+
+/**
+ * The current user's shop id, only if their role in THAT shop is at least
+ * `minimumRole`. Owning another shop does not count.
+ */
+export async function getCurrentShopIdForRole(
+  minimumRole: ShopRole,
+): Promise<string | null> {
+  const membership = await getCurrentShopMembership();
+  if (!membership) return null;
+  return ROLE_HIERARCHY[membership.role] >= ROLE_HIERARCHY[minimumRole]
+    ? membership.shopId
+    : null;
 }
 
 /** True when the shop id belongs to the current shop context. */

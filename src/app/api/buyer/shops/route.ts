@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { and, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, eq, ilike, sql, type SQL, gt } from "drizzle-orm";
 import { jsonError, optionalText } from "@/lib/api/validation";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   }
 
   const db = getDb();
-  const conditions: SQL[] = [eq(shops.isActive, true)];
+  const conditions: SQL[] = [eq(shops.isActive, true), eq(shops.isApproved, true)];
 
   if (category && category !== "all") {
     conditions.push(eq(shops.category, category));
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
       count: sql<number>`count(*)`.mapWith((value) => Number(value)),
     })
     .from(listings)
-    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`))
+    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`, gt(listings.pickupUntil, sql`now()`)))
     .groupBy(listings.shopId);
 
   const countsMap = new Map<string, number>();

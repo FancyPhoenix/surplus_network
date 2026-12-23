@@ -9,7 +9,7 @@ import { formatDistance } from "@/lib/format";
 import { isUuid } from "@/lib/api/validation";
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { eq, and, ilike, count, sql, type SQL } from "drizzle-orm";
+import { eq, and, ilike, count, sql, type SQL, gt } from "drizzle-orm";
 import { categoryLabel, getListingsForShop, type FoodListingWithShop } from "./food";
 
 export type ShopCategoryFilter = string | "all";
@@ -111,7 +111,7 @@ function toShopSummary(shop: { id: string; name: string; category: string; isApp
 async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: { latitude: number; longitude: number }): Promise<ShopSummary[]> {
   const db = getDb();
 
-  const conditions: SQL[] = [eq(shops.isActive, true)];
+  const conditions: SQL[] = [eq(shops.isActive, true), eq(shops.isApproved, true)];
 
   if (category !== "all") {
     conditions.push(eq(shops.category, category));
@@ -139,7 +139,7 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
       count: count(),
     })
     .from(listings)
-    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`))
+    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`, gt(listings.pickupUntil, sql`now()`)))
     .groupBy(listings.shopId);
 
   const countsMap = new Map<string, number>();

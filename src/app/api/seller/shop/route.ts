@@ -2,12 +2,17 @@ import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
+  isForeignKeyViolation,
   jsonError,
   optionalText,
   readJsonObject,
   requiredText,
 } from "@/lib/api/validation";
-import { requireCurrentUserShopStaff, requireCurrentUserShopOwner } from "@/lib/seller/auth";
+import {
+  requireCurrentUserShopManager,
+  requireCurrentUserShopOwner,
+  requireCurrentUserShopStaff,
+} from "@/lib/seller/auth";
 import { getCurrentUserId } from "@/lib/seller/context";
 import { saveShopDetails } from "@/lib/seller/edit-shop-details";
 import { isShopType } from "@/lib/seller/form-shared";
@@ -129,7 +134,8 @@ export async function PATCH(req: Request) {
   }
   if (photoName === null) return jsonError("Invalid photo name.");
 
-  const auth = await requireCurrentUserShopOwner();
+  // Owners and managers may edit shop details.
+  const auth = await requireCurrentUserShopManager();
   if (auth instanceof Response) return auth;
 
   const result = await saveShopDetails({
@@ -160,7 +166,17 @@ export async function DELETE() {
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  await db.delete(shops).where(eq(shops.id, auth.shopId));
+  try {
+    await db.delete(shops).where(eq(shops.id, auth.shopId));
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return jsonError(
+        "This shop has orders and cannot be deleted.",
+        409,
+      );
+    }
+    throw error;
+  }
 
   return Response.json({ ok: true }, { headers: NO_STORE });
 }

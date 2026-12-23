@@ -113,6 +113,36 @@ export const shopMembers = pgTable(
   ],
 );
 
+/**
+ * Pending invitations to join a shop's team. The invitee accepts by signing in
+ * with the invited (verified) email; accepting creates the `shop_members` row
+ * and deletes the invite. Owners are never invited: a shop has one owner, the
+ * user who registered it.
+ */
+export const shopInvites = pgTable(
+  "shop_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    // Stored lower-cased; matched against the signed-in user's email.
+    email: varchar("email", { length: 320 }).notNull(),
+    role: shopMemberRole("role").notNull(),
+    invitedBy: uuid("invited_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    unique("shop_invites_shop_email_key").on(t.shopId, t.email),
+    check("shop_invites_role_not_owner", sql`${t.role} <> 'owner'`),
+    check("shop_invites_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    index("shop_invites_email_idx").on(t.email),
+  ],
+);
+
 export const savedShops = pgTable(
   "saved_shops",
   {

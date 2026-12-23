@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { shops } from "@/db/schema";
-import { getCurrentShopId } from "@/lib/seller/context";
+import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 import { isUuid } from "@/lib/api/validation";
 
 export type ShopLocationState = { ok: boolean; message?: string; saved?: boolean };
@@ -20,9 +20,13 @@ export async function submitShopLocation(
     return { ok: false, message: "Invalid longitude." };
   }
 
-  const shopId = await getCurrentShopId();
-  if (!shopId || !isUuid(shopId)) {
+  if (!(await getCurrentShopId())) {
     return { ok: false, message: "No shop found. Register a shop first." };
+  }
+  // The location is part of the shop details: manager role or higher.
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId || !isUuid(shopId)) {
+    return { ok: false, message: "You need to be the shop owner or a manager to do this." };
   }
 
   const db = getDb();

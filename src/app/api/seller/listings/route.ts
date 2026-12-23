@@ -3,7 +3,7 @@ import { listings, shops } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
-import { requireShopOwner } from "@/lib/seller/auth";
+import { requireShopManager } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,8 +19,8 @@ export async function POST(req: Request) {
 
   const { value } = parsed;
 
-  // Enforce shop ownership.
-  const auth = await requireShopOwner(body.shopId);
+  // Owners and managers may post food.
+  const auth = await requireShopManager(body.shopId);
   if (auth instanceof Response) return auth;
 
   // Approved shops only may create listings.
