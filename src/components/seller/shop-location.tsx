@@ -17,9 +17,10 @@ const messages: Partial<Record<Status, string>> = {
 /**
  * Optional shop location card: uses browser geolocation and submits hidden
  * coordinates. Sellers see the area name (e.g. "Sanchaung, Yangon"), never the
- * numbers.
+ * numbers. When a place name is found it is also offered to the parent form
+ * so the address field can be filled in automatically.
  */
-export function ShopLocation() {
+export function ShopLocation({ onPlaceFound }: { onPlaceFound?: (label: string) => void }) {
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [place, setPlace] = useState<Place>({ status: "idle", label: null });
@@ -28,8 +29,17 @@ export function ShopLocation() {
     setPlace({ status: "looking", label: null });
     try {
       const res = await fetch(`/api/location/label?lat=${latitude}&lng=${longitude}`);
+      if (!res.ok) {
+        setPlace({ status: "unknown", label: null });
+        return;
+      }
       const body = (await res.json()) as { label?: string | null };
-      setPlace(body.label ? { status: "found", label: body.label } : { status: "unknown", label: null });
+      if (body.label) {
+        setPlace({ status: "found", label: body.label });
+        onPlaceFound?.(body.label);
+      } else {
+        setPlace({ status: "unknown", label: null });
+      }
     } catch {
       setPlace({ status: "unknown", label: null });
     }
