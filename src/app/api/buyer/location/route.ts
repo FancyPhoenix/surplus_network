@@ -3,7 +3,6 @@ import { profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { jsonError, readJsonObject } from "@/lib/api/validation";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
-import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -57,15 +56,15 @@ export async function POST(req: Request) {
   const coords = validateCoordinates(body.latitude, body.longitude);
   if (!coords) return jsonError("Invalid latitude or longitude.");
 
-  const locationLabel = await reverseGeocodeLabel(coords.lat, coords.lng);
-
+  // Save coordinates immediately. The area label is best-effort display data;
+  // getHeaderInfo() fills it in lazily so a slow geocoder can't stall saving.
   const db = getDb();
   const updated = await db
     .update(profiles)
     .set({
       latitude: String(coords.lat),
       longitude: String(coords.lng),
-      locationLabel,
+      locationLabel: null,
     })
     .where(eq(profiles.id, buyerId))
     .returning({

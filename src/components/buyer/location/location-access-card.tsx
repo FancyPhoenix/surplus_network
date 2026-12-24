@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { getCurrentLocation } from "@/lib/buyer/geolocation";
 import type { LocationAccessContent } from "@/lib/buyer/location-access";
+import { postLocation } from "@/lib/buyer/location-save";
 
 type Props = {
   variant: "allow" | "required";
@@ -30,56 +32,45 @@ export function LocationAccessCard({ variant, content }: Props) {
   async function saveLocation(latitude: number, longitude: number) {
     setSaving(true);
     setSaveError(null);
-    try {
-      const res = await fetch("/api/buyer/location", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ latitude, longitude }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to save location.");
-      }
-      router.push("/");
-      router.refresh();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Failed to save location.");
-    } finally {
-      setSaving(false);
+    const result = await postLocation(latitude, longitude);
+    if (result.ok) {
+      // Navigate once. Calling router.refresh() here would refresh this page,
+      // which server-redirects once a location is saved, and can race with the
+      // navigation to "/".
+      router.replace("/");
+      return;
     }
+    setStatus("failed");
+    setSaveError(result.message);
+    setSaving(false);
   }
 
-  function requestLocation() {
-    if (!("geolocation" in navigator)) {
-      setStatus("failed");
+  async function requestLocation() {
+    setStatus("locating");
+    setSaveError(null);
+
+    const result = await getCurrentLocation(10_000);
+    if (!result.ok) {
+      if (result.reason === "blocked") {
+        setStatus("blocked");
+        if (variant === "allow") router.push("/location-required");
+      } else {
+        setStatus("failed");
+      }
       return;
     }
 
-    setStatus("locating");
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        saveLocation(latitude, longitude);
-      },
-      (error) => {
-        if (error.code === error.PERMISSION_DENIED) {
-          setStatus("blocked");
-          if (variant === "allow") router.push("/location-required");
-          return;
-        }
-        setStatus("failed");
-      },
-      { enableHighAccuracy: false, timeout: 10_000 },
-    );
+    await saveLocation(result.latitude, result.longitude);
   }
 
   const isRequired = variant === "required";
   const message =
-    status === "blocked"
+    saveError ??
+    (status === "blocked"
       ? "Location is still blocked. Allow it in your browser settings, then try again."
       : status === "failed"
         ? "We couldn’t get your location. Please try again."
-        : saveError ?? null;
+        : null);
 
   return (
     <main className="min-h-screen bg-white lg:flex lg:min-h-screen lg:flex-col lg:bg-ink-100">

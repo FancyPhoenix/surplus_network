@@ -3,6 +3,8 @@
 import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { getCurrentLocation } from "@/lib/buyer/geolocation";
+import { postLocation } from "@/lib/buyer/location-save";
 
 type Status = "idle" | "locating" | "updated" | "blocked" | "failed";
 
@@ -22,43 +24,29 @@ export function RefreshLocation({ hasLocation }: { hasLocation: boolean }) {
   async function saveLocation(latitude: number, longitude: number) {
     setSaving(true);
     setSaveError(null);
-    try {
-      const res = await fetch("/api/buyer/location", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ latitude, longitude }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to save location.");
-      }
+    const result = await postLocation(latitude, longitude);
+    if (result.ok) {
       setStatus("updated");
       // Re-render server data (this page's status, the header pill).
       router.refresh();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Failed to save location.");
+    } else {
+      setSaveError(result.message);
       setStatus("failed");
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   }
 
-  function refresh() {
-    if (!("geolocation" in navigator)) {
-      setStatus("failed");
+  async function refresh() {
+    setStatus("locating");
+    setSaveError(null);
+
+    const result = await getCurrentLocation(10_000);
+    if (!result.ok) {
+      setStatus(result.reason === "blocked" ? "blocked" : "failed");
       return;
     }
 
-    setStatus("locating");
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        saveLocation(latitude, longitude);
-      },
-      (error) =>
-        setStatus(error.code === error.PERMISSION_DENIED ? "blocked" : "failed"),
-      { enableHighAccuracy: false, timeout: 10_000 },
-    );
+    await saveLocation(result.latitude, result.longitude);
   }
 
   const errorMessage = saveError ?? messages[status];
