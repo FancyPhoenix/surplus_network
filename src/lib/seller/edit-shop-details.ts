@@ -1,44 +1,130 @@
-import type { ShopTypeSlug } from "./shop";
+/**
+ * Server-only backend for editing shop details.
+ *
+ * Client-safe contracts live in `form-shared.ts`.
+ */
 
-export { shopTypes, SHOP_PHOTO_ACCEPT, isShopPhoto, isShopType } from "./shop";
-export type { ShopTypeSlug } from "./shop";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { shops } from "@/db/schema";
+import { deletePhotos, isPhotoKey, uploadPhoto } from "@/lib/storage";
+import { shopPhotoUrl } from "@/lib/photos";
+import { getCurrentShopId } from "./context";
+import {
+  isShopType,
+  type EditShopDetailsInput,
+  type ShopDetailsForEdit,
+} from "./form-shared";
 
-export type EditShopDetailsState = {
-  status: "idle" | "submitted" | "error";
-  field?: "shopName" | "shopType" | "address" | "shopPhoto" | "phone";
-  message?: string;
-};
-
-export const initialEditShopDetailsState: EditShopDetailsState = { status: "idle" };
-
-/** Example values from the Figma "Seller · Edit shop details" screens. */
-export const editShopDetailsDemo = {
-  shopName: "Shwe Bakery",
-  shopType: "bakery" as ShopTypeSlug,
-  address: "No. 12, Hanthawaddy Road, Sanchaung Township, Yangon",
-  phone: "9 7xx xxx 654",
-  photoLabel: "Shop photo",
-};
-
-export type EditShopDetailsInput = {
-  shopName: string;
-  shopType: ShopTypeSlug;
-  address: string;
-  phone: string;
-  photoName?: string;
-};
+export * from "./form-shared";
 
 type EditShopDetailsResult = { ok: true } | { ok: false; message: string };
 
+/** Reads the signed-in seller's shop details; null when they have no shop. */
+export async function getShopDetailsForEdit(): Promise<ShopDetailsForEdit | null> {
+  const shopId = await getCurrentShopId();
+  if (!shopId) return null;
+
+  const [shop] = await getDb()
+    .select({
+      id: shops.id,
+      name: shops.name,
+      category: shops.category,
+      address: shops.address,
+      phone: shops.phone,
+      photoUrl: shops.photoUrl,
+    })
+    .from(shops)
+    .where(eq(shops.id, shopId))
+    .limit(1);
+  if (!shop) return null;
+
+  return {
+    shopName: shop.name,
+    shopType: isShopType(shop.category) ? shop.category : "other",
+    address: shop.address,
+    phone: shop.phone,
+    photoUrl: await shopPhotoUrl(shop),
+  };
+}
+
 /**
- * Placeholder backend for editing shop details.
- *
- * TODO: PATCH the signed-in shop and upload a new photo only when changed.
- * Name/photo changes may require admin review; the UI copy already reflects this.
+ * Uploads `photo` (when given) for the shop, runs `update` with the new key,
+ * then deletes the old photo. A failed update deletes the new upload instead.
  */
+async function withShopPhoto(
+  shopId: string,
+  photo: File | undefined,
+  update: (photoKey: string | null) => Promise<boolean>,
+): Promise<EditShopDetailsResult> {
+  let newKey: string | null = null;
+  let oldKey: string | null = null;
+  if (photo) {
+    const upload = await uploadPhoto(photo, "shops", shopId);
+    if (!upload.ok) return { ok: false, message: upload.message };
+    newKey = upload.key;
+    const [before] = await getDb()
+      .select({ photoUrl: shops.photoUrl })
+      .from(shops)
+      .where(eq(shops.id, shopId))
+      .limit(1);
+    oldKey = before?.photoUrl ?? null;
+  }
+
+  let updated: boolean;
+  try {
+    updated = await update(newKey);
+  } catch (error) {
+    await deletePhotos([newKey]);
+    throw error;
+  }
+  if (!updated) {
+    await deletePhotos([newKey]);
+    return { ok: false, message: "Shop not found." };
+  }
+
+  // Only delete the old photo if it was this shop's own.
+  if (newKey && oldKey !== newKey && isPhotoKey(oldKey, "shops", shopId)) {
+    await deletePhotos([oldKey]);
+  }
+  return { ok: true };
+}
+
+/** Replaces only the shop's photo (used by PUT /api/seller/shop/photo). */
+export async function replaceShopPhoto(shopId: string, photo: File): Promise<EditShopDetailsResult> {
+  return withShopPhoto(shopId, photo, async (photoKey) => {
+    const result = await getDb()
+      .update(shops)
+      .set({ photoUrl: photoKey, rejectedAt: null, rejectionReason: null })
+      .where(eq(shops.id, shopId))
+      .returning({ id: shops.id });
+    return result.length > 0;
+  });
+}
+
+/** Updates the shop identified by the seller session's shop id. */
 export async function saveShopDetails(
   input: EditShopDetailsInput,
 ): Promise<EditShopDetailsResult> {
-  void input;
-  return { ok: true };
+  if (!input.shopId) {
+    return { ok: false, message: "No shop found. Register a shop first." };
+  }
+
+  return withShopPhoto(input.shopId, input.photo, async (photoKey) => {
+    const result = await getDb()
+      .update(shops)
+      .set({
+        name: input.shopName,
+        category: input.shopType,
+        address: input.address,
+        phone: input.phone,
+        ...(photoKey ? { photoUrl: photoKey } : {}),
+        // A rejected shop is sent for review again; for others these are already null.
+        rejectedAt: null,
+        rejectionReason: null,
+      })
+      .where(eq(shops.id, input.shopId))
+      .returning({ id: shops.id });
+    return result.length > 0;
+  });
 }

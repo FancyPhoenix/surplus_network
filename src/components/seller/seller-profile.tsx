@@ -7,6 +7,7 @@ import {
   MapPin,
   Pencil,
   Store,
+  Users,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,6 +29,7 @@ type Row = {
 const shopRows = (shopPreviewHref: string): Row[] => [
   { label: "Edit shop details", icon: Pencil, href: "/seller/profile/edit-shop-details" },
   { label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
+  { label: "Team", icon: Users, href: "/seller/profile/team" },
   { label: "See my shop as buyers do", icon: Eye, href: shopPreviewHref, external: true },
 ];
 
@@ -68,7 +70,7 @@ function MobileSellerProfile({ profile }: { profile: SellerProfile }) {
             <Image src="/icons/seller-profile/store.svg" alt="" width={26} height={26} />
           </span>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="truncate text-[22px] leading-7 font-extrabold">{profile.shopName}</h1>
+            <h1 className="truncate text-[1.375rem] leading-7 font-extrabold">{profile.shopName}</h1>
             <span className="flex w-fit items-center gap-1.25 rounded-full bg-white px-2 py-1.5 text-micro font-bold text-brand-700">
               <Image src="/icons/shop-owner-home/check-mobile.svg" alt="" width={14} height={14} />
               {profile.approvalLabel}
@@ -139,6 +141,7 @@ const desktopMenu = (shopPreviewHref: string) => [
   { label: "Shop overview", icon: Store, active: true, href: "/seller/profile" as const },
   { label: "Edit shop details", icon: Pencil, active: false, href: "/seller/profile/edit-shop-details" as const },
   { label: "Shop location", icon: MapPin, active: false, href: "/seller/profile/shop-location" as const },
+  { label: "Team", icon: Users, active: false, href: "/seller/profile/team" as const },
   { label: "Preview as buyer", icon: Eye, active: false, href: shopPreviewHref, external: true },
   { label: "Terms & privacy", icon: FileText, active: false, href: "/seller/profile/terms-privacy" as const },
 ];
@@ -211,7 +214,7 @@ function DesktopSellerProfile({ profile }: { profile: SellerProfile }) {
 
         <main className="flex min-w-0 flex-1 flex-col gap-5 rounded-[20px] border border-ink-200 bg-white px-9 py-8">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[24px] leading-8 font-extrabold text-ink-900">Shop overview</h1>
+            <h1 className="text-[1.5rem] leading-8 font-extrabold text-ink-900">Shop overview</h1>
             <p className="text-body-sm font-medium text-ink-600">Your shop’s status and impact</p>
           </div>
 
@@ -228,7 +231,7 @@ function DesktopSellerProfile({ profile }: { profile: SellerProfile }) {
           <section className="grid grid-cols-3 gap-4" aria-label="Shop impact">
             {stats.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1 rounded-2xl bg-ink-100 p-5">
-                <p className={`text-[28px] leading-9 font-extrabold ${stat.accent ? "text-brand-600" : "text-ink-900"}`}>{stat.value}</p>
+                <p className={`text-[1.75rem] leading-9 font-extrabold ${stat.accent ? "text-brand-600" : "text-ink-900"}`}>{stat.value}</p>
                 <p className="text-body-sm font-semibold text-ink-600">{stat.label}</p>
               </div>
             ))}

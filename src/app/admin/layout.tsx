@@ -1,8 +1,17 @@
 import Image from "next/image";
-import { ChevronDown } from "lucide-react";
+import { AdminAccountMenu } from "@/components/admin/admin-account-menu";
 import { AdminNavigation } from "@/components/admin/admin-navigation";
+import { AdminsOnly } from "@/components/admin/admins-only";
+import { getAdminForPage } from "@/lib/auth/admin";
 
-export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+/**
+ * Admin shell. Each admin page and API also checks access itself: Next.js
+ * doesn't re-render this layout when moving between admin pages.
+ */
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const admin = await getAdminForPage();
+  if (!admin) return <AdminsOnly />;
+
   return (
     <div id="admin-shell" className="min-h-screen bg-ink-100">
       <header
@@ -10,22 +19,15 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         className="sticky top-0 z-30 flex h-16 items-center justify-between bg-ink-900 px-4 text-white lg:px-8"
       >
         <div className="flex items-center gap-3">
-          <Image src="/surplus-logo.svg" alt="" width={34} height={34} />
-          <span className="text-body-lg font-extrabold tracking-tight">
+          <Image src="/surplus-logo.svg" alt="" width={36} height={36} />
+          <span className="text-[1.0625rem] font-extrabold tracking-tight">
             surplus network
           </span>
           <span className="rounded-full bg-warn-100 px-2.5 py-1 text-micro font-bold text-warn-700">
             Admin
           </span>
         </div>
-        <button
-          type="button"
-          aria-label="Open account menu"
-          className="flex size-9 items-center justify-center gap-1 rounded-full bg-white/10 px-2 text-caption font-bold text-white"
-        >
-          AM
-          <ChevronDown aria-hidden="true" size={14} />
-        </button>
+        <AdminAccountMenu name={admin.name} email={admin.email} initials={admin.initials} />
       </header>
 
       <AdminNavigation mobile />

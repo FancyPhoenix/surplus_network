@@ -6,36 +6,38 @@ export type SignInState = {
   status: "idle" | "sent" | "error";
   /** Submitted email, kept after an error so the user doesn't retype it. */
   email?: string;
-  /** Demo-only code returned by the placeholder backend. */
-  code?: string;
+  /** Message for error states. */
   message?: string;
   field?: "email";
 };
 
 export const initialSignInState: SignInState = { status: "idle" };
 
-/** Example values from the design; real values will come from the auth service. */
+/** Example placeholder values from the design. */
 export const signInDemo = {
   emailPlaceholder: "you@example.com",
-  code: "123456",
 };
 
-type SendCodeResult = { ok: true; code: string } | { ok: false; message: string };
+type SendCodeResult = { ok: true } | { ok: false; message: string };
 
 /**
- * Placeholder auth backend for the email-code sign-in flow.
+ * Sends a sign-in code.
  *
- * Replace the body with a POST to the auth service (which sends the real code)
- * once it exists. The server action and UI depend only on this contract, so no
- * frontend changes are needed then.
+ * This is a placeholder until a real auth provider/code flow is wired.
+ * It intentionally does not call internal HTTP routes to avoid server-side
+ * self-fetch issues and recursion.
  */
 export async function sendSignInCode(
-  email: string,
-  role: SignInRole,
+  _email: string,
+  _role: SignInRole,
 ): Promise<SendCodeResult> {
-  // TODO: send { email, role } to the auth service and return its result.
-  void email;
-  void role;
-
-  return { ok: true, code: signInDemo.code };
+  void _email;
+  void _role;
+  // TODO(auth): integrate Neon Auth / email OTP delivery. For now we report
+  // that sign-in is not configured so the UI can show an honest error instead
+  // of pretending a code was sent.
+  return {
+    ok: false,
+    message: "Email sign-in is not configured yet. Please use the configured auth provider.",
+  };
 }

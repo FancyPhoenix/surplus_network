@@ -19,7 +19,8 @@ const desktopLinkClasses =
 const desktopAvatarClasses =
   "lg:size-10 lg:rounded-full lg:bg-brand-600 lg:text-body lg:font-extrabold lg:text-white lg:hover:bg-brand-700 lg:focus-visible:outline-offset-4 lg:aria-[current=page]:ring-2 lg:ring-brand-700 lg:ring-offset-2";
 
-export function BuyerNavigation() {
+/** `initials`: the signed-in user's, for the desktop avatar; null when signed out. */
+export function BuyerNavigation({ initials }: { initials: string | null }) {
   const pathname = usePathname();
 
   return (
@@ -41,15 +42,15 @@ export function BuyerNavigation() {
                 <Icon
                   aria-hidden="true"
                   className={
-                    isProfile ? "size-5 lg:hidden" : "size-5 lg:size-4.5"
+                    isProfile && initials ? "size-5 lg:hidden" : "size-5 lg:size-4.5"
                   }
                 />
                 <span className={isProfile ? "lg:sr-only" : undefined}>
                   {label}
                 </span>
-                {isProfile && (
+                {isProfile && initials && (
                   <span aria-hidden="true" className="hidden lg:inline">
-                    TH
+                    {initials}
                   </span>
                 )}
               </Link>

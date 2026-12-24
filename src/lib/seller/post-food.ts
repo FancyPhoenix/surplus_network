@@ -1,125 +1,76 @@
-/** Allergen chips shared by the Figma "Seller · Post food" forms. */
-export const allergenOptions = [
-  { slug: "wheat", label: "Wheat" },
-  { slug: "egg", label: "Egg" },
-  { slug: "milk", label: "Milk" },
-  { slug: "fish", label: "Fish" },
-  { slug: "peanut", label: "Peanut" },
-  { slug: "soy", label: "Soy" },
-  { slug: "none", label: "None known" },
-] as const;
-
-export type AllergenSlug = (typeof allergenOptions)[number]["slug"];
-export type SellingType = "discount" | "free";
-
-export function isAllergen(value: unknown): value is AllergenSlug {
-  return allergenOptions.some((allergen) => allergen.slug === value);
-}
-
-/** Photo constraints shared by the file input and the server action. */
-const FOOD_PHOTO_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"] as const;
-const FOOD_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jpe", ".png", ".webp"] as const;
-
-export const FOOD_PHOTO_ACCEPT = [...FOOD_PHOTO_MIME_TYPES, ...FOOD_PHOTO_EXTENSIONS].join(",");
-export const FOOD_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-
-const foodPhotoMimeTypes: ReadonlySet<string> = new Set(FOOD_PHOTO_MIME_TYPES);
-
-export function isFoodPhoto(file: File): boolean {
-  if (file.size === 0 || file.size > FOOD_PHOTO_MAX_BYTES) return false;
-  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
-  if (foodPhotoMimeTypes.has(file.type.toLowerCase())) return true;
-  return file.type === "" && (FOOD_PHOTO_EXTENSIONS as readonly string[]).includes(extension);
-}
-
-/** Form state shared by the server action and the client form. */
-export type PostFoodState = {
-  status: "idle" | "submitted" | "error";
-  listingId?: string;
-  kind?: SellingType;
-  field?:
-    | "photo"
-    | "name"
-    | "normalPrice"
-    | "yourPrice"
-    | "safeToEat"
-    | "quantity"
-    | "pickupTime"
-    | "allergens";
-  message?: string;
-};
-
-export const initialPostFoodState: PostFoodState = { status: "idle" };
-
 /**
- * Example values from the two Figma "Post food" screens. The toggle swaps the
- * discount and free examples; real listing data will replace them later.
+ * Server-only backend for posting food.
+ *
+ * Client-safe contracts live in `form-shared.ts`; UI components import those
+ * directly so the Postgres driver never enters a client bundle.
  */
-export const postFoodDemo = {
-  discount: {
-    name: "Chicken puff pastry box (4 pcs)",
-    normalPrice: "3,500",
-    yourPrice: "1,500",
-    quantity: 4,
-    quantityLabel: "Boxes available",
-  },
-  free: {
-    name: "Day-old bread loaves (3 pcs)",
-    quantity: 3,
-    quantityLabel: "Loaves available",
-  },
-  pickupTime: "Today, 8:30 PM",
-  allergens: ["wheat", "egg", "milk"] as AllergenSlug[],
-  descriptionPlaceholder: "e.g. Baked this morning, still crispy",
-};
 
-/** Digits only, so comma-formatted Figma prices can be used in calculations. */
-export function parseKs(value: string): number {
-  const digits = value.replace(/\D/g, "");
-  return digits === "" ? 0 : Number(digits);
-}
+import { getDb } from "@/db";
+import { listingImages, listings, shops } from "@/db/schema";
+import { deletePhotos, uploadPhoto } from "@/lib/storage";
+import { eq } from "drizzle-orm";
+import type { PostFoodInput } from "./form-shared";
 
-export function formatKs(value: string): string {
-  const digits = value.replace(/\D/g, "");
-  return digits === "" ? "" : Number(digits).toLocaleString("en-US");
-}
-
-/** The live savings pill shown under the two discount price inputs. */
-export function discountSummary(normalPrice: string, yourPrice: string): string | null {
-  const normal = parseKs(normalPrice);
-  const price = parseKs(yourPrice);
-  if (normal <= 0 || price <= 0 || price >= normal) return null;
-
-  const percent = Math.round(((normal - price) / normal) * 100);
-  const saved = (normal - price).toLocaleString("en-US");
-  return `${percent}% off — buyers save ${saved} Ks`;
-}
-
-export type PostFoodInput = {
-  kind: SellingType;
-  name: string;
-  photoName: string;
-  quantity: number;
-  quantityLabel: string;
-  pickupTime: string;
-  allergens: AllergenSlug[];
-  normalPrice?: number;
-  yourPrice?: number;
-  safeToEat?: boolean;
-  otherAllergens?: string;
-  description?: string;
-};
+export * from "./form-shared";
 
 type PostFoodResult = { ok: true; listingId: string } | { ok: false; message: string };
 
-/**
- * Placeholder backend for posting food in either mode.
- *
- * TODO: upload the photo to object storage and POST the listing to the backend.
- * The server action and UI depend only on this contract, so they need no changes
- * once the API exists. Figma values remain example data until then.
- */
+/** Inserts a listing for either selling mode. */
 export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
-  void input;
-  return { ok: true, listingId: "demo-listing" };
+  const db = getDb();
+
+  const shop = await db
+    .select({ isApproved: shops.isApproved, latitude: shops.latitude, longitude: shops.longitude })
+    .from(shops)
+    .where(eq(shops.id, input.shopId))
+    .limit(1);
+  if (shop.length === 0 || !shop[0].isApproved) {
+    return { ok: false, message: "Your shop must be approved before posting food." };
+  }
+  if (shop[0].latitude === null || shop[0].longitude === null) {
+    return { ok: false, message: "Set your shop location before posting food." };
+  }
+
+  const isDiscount = input.kind === "discount";
+  const pickupUntil = new Date(input.pickupTime);
+
+  if (Number.isNaN(pickupUntil.getTime())) {
+    return { ok: false, message: "Choose a valid pick-up time." };
+  }
+
+  const upload = await uploadPhoto(input.photo, "listings", input.shopId);
+  if (!upload.ok) return { ok: false, message: upload.message };
+
+  let listingId: string;
+  try {
+    listingId = await db.transaction(async (tx) => {
+      const [listing] = await tx
+        .insert(listings)
+        .values({
+          shopId: input.shopId,
+          name: input.name,
+          kind: input.kind,
+          price: isDiscount ? String(input.yourPrice ?? 0) : null,
+          originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
+          quantityAvailable: input.quantity,
+          quantityLeft: input.quantity,
+          status: "available",
+          pickupUntil,
+          allergens: input.allergens,
+          description: input.description ?? null,
+          safeToEat: !isDiscount && (input.safeToEat ?? false),
+        })
+        .returning({ id: listings.id });
+      await tx
+        .insert(listingImages)
+        .values({ listingId: listing.id, storagePath: upload.key, position: 0 });
+      return listing.id;
+    });
+  } catch (error) {
+    // Nothing was saved, so the uploaded photo is unused.
+    await deletePhotos([upload.key]);
+    throw error;
+  }
+
+  return { ok: true, listingId };
 }

@@ -6,6 +6,7 @@ import {
   saveShopDetails,
   type EditShopDetailsState,
 } from "@/lib/seller/edit-shop-details";
+import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 
 const PHONE_PATTERN = /^[0-9+\s-]{6,20}$/;
 
@@ -39,12 +40,20 @@ export async function submitShopDetails(
     return fieldError("phone", "Enter a valid contact phone number.");
   }
 
+  if (!(await getCurrentShopId())) {
+    return { status: "error", message: "No shop found. Register a shop first." };
+  }
+  // Editing shop details needs the manager role or higher, as in PATCH /api/seller/shop.
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { status: "error", message: "You need to be the shop owner or a manager to do this." };
+
   const result = await saveShopDetails({
+    shopId,
     shopName,
     shopType,
     address,
     phone,
-    ...(photoFile ? { photoName: photoFile.name } : {}),
+    ...(photoFile ? { photo: photoFile } : {}),
   });
 
   if (!result.ok) return { status: "error", message: result.message };

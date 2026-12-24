@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { SellerShopLocationScreen } from "@/components/seller/seller-shop-location";
 import { getSellerShopLocation } from "@/lib/seller/profile-pages";
+import { requireSellerShop } from "@/lib/seller/onboarding";
+import { getSellerProfile } from "@/lib/seller/profile";
 
 export const metadata: Metadata = {
   title: "Shop location | Surplus",
@@ -11,8 +13,9 @@ export const dynamic = "force-dynamic";
 
 /** Figma "Seller · Shop location" at /seller/profile/shop-location. */
 export default async function SellerShopLocationPage() {
-  // TODO: read the signed-in shop location from the backend.
+  await requireSellerShop();
   const location = await getSellerShopLocation();
+  const profile = await getSellerProfile();
 
-  return <SellerShopLocationScreen location={location} shopPreviewHref="/shops/shwe-bakery" />;
+  return <SellerShopLocationScreen location={location} shopPreviewHref={profile.shopPreviewHref} />;
 }

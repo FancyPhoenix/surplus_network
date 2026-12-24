@@ -2,7 +2,8 @@
 
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { authClient } from "@/lib/auth/client";
 
 type LogOutButtonProps = {
   /** Styles for the trigger, which differ between the sidebar and the mobile profile. */
@@ -14,11 +15,18 @@ type LogOutButtonProps = {
 export function LogOutButton({ className, iconClassName }: LogOutButtonProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  const [pending, setPending] = useState(false);
 
-  function confirmLogOut() {
-    dialogRef.current?.close();
-    // No sign-in yet: once it exists, end the session here and go to the sign-in screen.
-    router.push("/");
+  async function confirmLogOut() {
+    setPending(true);
+    try {
+      await authClient.signOut();
+    } finally {
+      setPending(false);
+      dialogRef.current?.close();
+      router.push("/sign-in");
+      router.refresh();
+    }
   }
 
   return (
@@ -64,9 +72,10 @@ export function LogOutButton({ className, iconClassName }: LogOutButtonProps) {
             <button
               type="button"
               onClick={confirmLogOut}
-              className="flex-1 rounded-btn bg-danger-500 px-3 py-3.5 text-body-lg font-extrabold text-white hover:bg-danger-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              disabled={pending}
+              className="flex-1 rounded-btn bg-danger-500 px-3 py-3.5 text-body-lg font-extrabold text-white hover:bg-danger-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-50"
             >
-              Log out
+              {pending ? "Logging out…" : "Log out"}
             </button>
           </div>
         </div>

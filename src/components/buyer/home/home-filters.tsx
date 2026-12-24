@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {
   foodFiltersHref,
+  foodCategories,
   type FoodFilters,
   type FoodTab,
 } from "@/lib/buyer/food";
-import { foodCategories } from "@/lib/buyer/mock-data";
 
 const tabs: { tab: FoodTab; label: string }[] = [
   { tab: "discount", label: "Discount" },

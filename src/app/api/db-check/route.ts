@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { sql } from "drizzle-orm";
+import { requireAdmin } from "@/lib/auth/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,9 +15,14 @@ const expectedTables = [
   "orders",
   "order_items",
   "reviews",
+  "reports",
 ] as const;
 
 export async function GET() {
+  // Diagnostic: lists tables and shops (including unapproved ones). Admins only.
+  const admin = await requireAdmin();
+  if (admin instanceof Response) return admin;
+
   const headers = {
     "Cache-Control": "no-store",
   };
@@ -48,8 +54,6 @@ export async function GET() {
 
     return Response.json(
       {
-        environment: process.env.VERCEL_ENV ?? "local",
-        branch: process.env.VERCEL_GIT_COMMIT_REF ?? "local",
         database: "connected",
         expectedTables,
         presentTables: tables.map((row) => String(row.table_name)),

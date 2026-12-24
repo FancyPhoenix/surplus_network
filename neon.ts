@@ -1,0 +1,23 @@
+import { defineConfig } from "@neon/config/v1";
+
+export default defineConfig({
+  auth: true,
+  functions: {
+    files: {
+      name: "files api",
+      source: "src/functions/files.ts",
+    },
+  },
+  buckets: {
+    "user-files": {},
+  },
+  branch: (branch) => {
+    if (branch.isDefault) {
+      return {};
+    }
+    if (!branch.exists) {
+      return { ttl: "7d" };
+    }
+    return {};
+  },
+});

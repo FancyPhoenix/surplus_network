@@ -2,6 +2,8 @@ import Link from "next/link";
 import { FoodCard } from "@/components/buyer/food-card";
 import { HomeFilters } from "@/components/buyer/home/home-filters";
 import { HomeHero } from "@/components/buyer/home/home-hero";
+import { getBuyerProfile, getHeaderInfo } from "@/lib/buyer/profile";
+import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 import {
   availableCounts,
   findNearbyFood,
@@ -11,7 +13,13 @@ import {
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const filters = parseFoodFilters(await searchParams);
-  const listings = findNearbyFood(filters);
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const listings = await findNearbyFood(filters, buyerCoords ?? undefined);
+  const buyer = await getBuyerProfile();
+  const { locationLabel } = await getHeaderInfo();
+  const order = buyerCoords
+    ? `Nearest to ${locationLabel || "you"} first`
+    : "Newest first";
 
   // Keep the active tab and category when searching.
   const keepParams: Record<string, string> = {};
@@ -20,17 +28,21 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-8">
-      <HomeHero query={filters.query} keepParams={keepParams} />
+      <HomeHero
+        query={filters.query}
+        keepParams={keepParams}
+        mealsRescuedThisMonth={buyer.mealsRescuedThisMonth}
+      />
 
       <div className="flex flex-col gap-4 lg:gap-6">
-        <HomeFilters filters={filters} counts={availableCounts(filters)} />
+        <HomeFilters filters={filters} counts={await availableCounts(filters)} />
 
         <section aria-labelledby="nearby-food" className="flex flex-col gap-4 lg:gap-6">
           <div className="flex items-end justify-between gap-4">
             <div className="flex flex-col gap-0.5">
               <h2
                 id="nearby-food"
-                className="text-title text-ink-900 lg:text-[22px] lg:leading-7"
+                className="text-title text-ink-900 lg:text-[1.375rem] lg:leading-7"
               >
                 {filters.tab === "free" ? "Free food nearby" : "Nearby food"}
               </h2>
@@ -39,7 +51,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                   Food will be removed when sold out or time ends
                 </span>
                 <span className="hidden lg:inline">
-                  Nearest first · removed when sold out or time ends
+                  {order} · removed when sold out or time ends
                 </span>
               </p>
             </div>

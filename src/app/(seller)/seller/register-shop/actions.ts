@@ -6,6 +6,9 @@ import {
   registerShop,
   type RegisterShopState,
 } from "@/lib/seller/shop";
+import { redirect } from "next/navigation";
+import { getCurrentUserId } from "@/lib/seller/context";
+import { SELLER_HOME } from "@/lib/seller/onboarding";
 
 const PHONE_PATTERN = /^[0-9+\s-]{6,20}$/;
 
@@ -54,16 +57,25 @@ export async function submitShopRegistration(
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
 
-  const result = await registerShop({
-    shopName,
-    shopType,
-    address,
-    phone,
-    photoName: photoFile.name,
-    ...(hasLocation ? { latitude, longitude } : {}),
-  });
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    return { status: "error", message: "You must be signed in to register a shop." };
+  }
+
+  const result = await registerShop(
+    {
+      shopName,
+      shopType,
+      address,
+      phone,
+      photo: photoFile,
+      ...(hasLocation ? { latitude, longitude } : {}),
+    },
+    userId,
+  );
 
   if (!result.ok) return { status: "error", message: result.message };
 
-  return { status: "submitted", shopId: result.shopId };
+  // Onboarding step 2: the dashboard shows "Your shop is being verified".
+  redirect(SELLER_HOME);
 }

@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { submitShopLocation } from "@/app/(seller)/seller/profile/shop-location/actions";
 import { SellerProfileDesktopShell } from "./seller-profile-shell";
 import type { SellerShopLocation } from "@/lib/seller/profile-pages";
 
@@ -19,6 +20,7 @@ export function SellerShopLocationScreen({
   shopPreviewHref: string;
 }) {
   const [saved, setSaved] = useState(location.saved);
+  const [placeLabel, setPlaceLabel] = useState(location.placeLabel);
   const [note, setNote] = useState(location.setOnLabel);
   const [status, setStatus] = useState<"idle" | "locating" | "error">("idle");
 
@@ -30,10 +32,18 @@ export function SellerShopLocationScreen({
     }
     setStatus("locating");
     navigator.geolocation.getCurrentPosition(
-      () => {
-        setSaved(true);
-        setStatus("idle");
-        setNote("Updated just now from inside your shop.");
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        const result = await submitShopLocation(latitude, longitude);
+        if (result.ok) {
+          setSaved(true);
+          setPlaceLabel(result.placeLabel ?? null);
+          setStatus("idle");
+          setNote("Updated just now from inside your shop.");
+        } else {
+          setStatus("error");
+          setNote(result.message ?? "We couldn’t save your location. Please try again.");
+        }
       },
       () => {
         setStatus("error");
@@ -56,6 +66,9 @@ export function SellerShopLocationScreen({
             </p>
             {saved && <Image src="/icons/seller-shop-location/check.svg" alt="" width={18} height={18} />}
           </div>
+          {saved && placeLabel && (
+            <p className="mt-0.5 text-body font-bold text-ink-900">Near {placeLabel}</p>
+          )}
           <p className={`mt-1 text-body-sm font-medium ${status === "error" ? "text-danger-600" : "text-ink-600"}`}>
             {note}
           </p>
@@ -72,6 +85,9 @@ export function SellerShopLocationScreen({
         {status === "locating" ? "Getting location…" : location.buttonLabel}
       </button>
       <p className="mt-3 text-caption font-medium text-ink-600">{location.note}</p>
+      {saved && placeLabel && (
+        <p className="mt-1 text-micro font-medium text-ink-400">Area name from © OpenStreetMap contributors</p>
+      )}
     </section>
   );
 

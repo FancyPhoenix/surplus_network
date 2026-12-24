@@ -14,12 +14,13 @@ import {
   SoldOutBanner,
   ViewShopButton,
 } from "@/components/buyer/food-detail/food-detail";
-import { findFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
+import { findFoodById, findSoldOutFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
+import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/food/[id]">): Promise<Metadata> {
-  const listing = findFoodById((await params).id);
+  const listing = await findFoodById((await params).id) ?? await findSoldOutFoodById((await params).id);
   return {
     title: `${listing ? listing.name : "Food not found"} | Surplus Network`,
   };
@@ -28,11 +29,15 @@ export async function generateMetadata({
 export default async function FoodDetailPage({
   params,
 }: PageProps<"/food/[id]">) {
-  const listing = findFoodById((await params).id);
+  const paramsResolved = await params;
+  const id = paramsResolved.id;
+  const buyerCoords = await getCurrentBuyerCoordinates();
+  const coords = buyerCoords ?? undefined;
+  const listing = (await findFoodById(id, coords)) ?? (await findSoldOutFoodById(id, coords));
   if (!listing) notFound();
 
   if (isSoldOut(listing)) {
-    const similar = findSimilarFood(listing, 3);
+    const similar = await findSimilarFood(listing.id, 3, coords);
 
     return (
       <div className="flex flex-col gap-4 lg:gap-5">
@@ -55,7 +60,7 @@ export default async function FoodDetailPage({
             <div className="flex flex-col gap-0.5">
               <h2
                 id="similar-food"
-                className="text-title text-ink-900 lg:text-[22px] lg:leading-7"
+                className="text-title text-ink-900 lg:text-[1.375rem] lg:leading-7"
               >
                 Similar food nearby
               </h2>

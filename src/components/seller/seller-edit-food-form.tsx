@@ -17,7 +17,7 @@ import {
   type EditFoodState,
   type SellerEditFood,
   type SellingType,
-} from "@/lib/seller/edit-food";
+} from "@/lib/seller/form-shared";
 
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
@@ -63,6 +63,8 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
   const [description, setDescription] = useState(listing.description);
   const [photoName, setPhotoName] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  // A newly picked file wins; otherwise show the stored photo.
+  const shownPhoto = photoPreviewUrl ?? listing.photoUrl;
 
   useEffect(() => {
     return () => {
@@ -132,7 +134,7 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
           <label
             htmlFor="edit-food-photo"
             className={`relative flex min-h-[170px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[16px] bg-brand-100 ${
-              photoPreviewUrl ? "p-0" : "gap-2 px-4 py-5"
+              shownPhoto ? "p-0" : "gap-2 px-4 py-5"
             } ${errorFor("photo") ? "ring-2 ring-danger-500" : ""} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`}
           >
             <input
@@ -152,10 +154,10 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
               aria-describedby={errorFor("photo") ? "edit-food-photo-error" : undefined}
               className="absolute inset-0 z-20 size-full cursor-pointer opacity-0"
             />
-            {photoPreviewUrl ? (
+            {shownPhoto ? (
               <Image
-                src={photoPreviewUrl}
-                alt="Selected food photo preview"
+                src={shownPhoto}
+                alt={photoPreviewUrl ? "Selected food photo preview" : "Current food photo"}
                 fill
                 unoptimized
                 className="object-cover"
@@ -166,7 +168,7 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
                   <Image src="/icons/edit-food/image.svg" alt="" width={22} height={22} />
                 </span>
                 <span className="max-w-full truncate px-3 text-body font-bold text-brand-700">
-                  {photoName || "Current food photo"}
+                  {photoName || "Add a photo"}
                 </span>
               </>
             )}

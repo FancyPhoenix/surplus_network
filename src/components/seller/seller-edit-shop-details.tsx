@@ -2,6 +2,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { SellerEditShopDetailsForm } from "./seller-edit-shop-details-form";
 import { SellerProfileDesktopShell } from "./seller-profile-shell";
+import type { ShopDetailsForEdit } from "@/lib/seller/form-shared";
 import type { SellerProfile } from "@/lib/seller/profile";
 
 const focusClasses =
@@ -10,8 +11,10 @@ const focusClasses =
 /** Figma "Seller · Edit shop details" (mobile page + desktop settings panel). */
 export function SellerEditShopDetailsScreen({
   profile,
+  details,
 }: {
   profile: SellerProfile;
+  details: ShopDetailsForEdit;
 }) {
   return (
     <>
@@ -29,7 +32,7 @@ export function SellerEditShopDetailsScreen({
           </div>
         </header>
         <main className="px-4 py-4">
-          <SellerEditShopDetailsForm />
+          <SellerEditShopDetailsForm initial={details} />
         </main>
       </div>
 
@@ -41,7 +44,7 @@ export function SellerEditShopDetailsScreen({
         title="Edit shop details"
         subtitle="Name or photo changes are checked by our team"
       >
-        <SellerEditShopDetailsForm />
+        <SellerEditShopDetailsForm initial={details} />
       </SellerProfileDesktopShell>
     </>
   );

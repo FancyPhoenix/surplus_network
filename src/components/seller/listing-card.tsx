@@ -63,7 +63,7 @@ export function ListingCard({
           />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
-          <h3 className="truncate text-[15px] font-bold text-ink-900">
+          <h3 className="truncate text-[0.9375rem] font-bold text-ink-900">
             {listing.name}
           </h3>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -158,7 +158,7 @@ export function ListingCard({
               height={16}
             />
           </button>
-          <span aria-live="polite" className="min-w-4 text-center text-[17px] font-extrabold text-ink-900">
+          <span aria-live="polite" className="min-w-4 text-center text-[1.0625rem] font-extrabold text-ink-900">
             {quantity}
           </span>
           <button

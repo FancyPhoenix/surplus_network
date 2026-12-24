@@ -40,6 +40,8 @@ export const listingStatus = pgEnum("listing_status", [
   "archived",
 ]);
 
+export const sellingKind = pgEnum("selling_kind", ["discount", "free"]);
+
 export const orderStatus = pgEnum("order_status", [
   "pending",
   "confirmed",
@@ -58,6 +60,10 @@ export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
   displayName: varchar("display_name", { length: 160 }).notNull(),
   phone: varchar("phone", { length: 32 }),
+  latitude: numeric("latitude", { precision: 10, scale: 7 }),
+  longitude: numeric("longitude", { precision: 10, scale: 7 }),
+  locationLabel: text("location_label"),
+  isAdmin: boolean("is_admin").notNull().default(false),
   ...timestamps,
 });
 
@@ -69,13 +75,24 @@ export const shops = pgTable(
       .notNull()
       .references(() => profiles.id, { onDelete: "restrict" }),
     name: varchar("name", { length: 200 }).notNull(),
+    category: varchar("category", { length: 50 }).notNull(),
     currency: char("currency", { length: 3 }).notNull(),
+    address: text("address").notNull(),
+    phone: varchar("phone", { length: 32 }).notNull(),
+    photoUrl: text("photo_url"),
+    latitude: numeric("latitude", { precision: 10, scale: 7 }),
+    longitude: numeric("longitude", { precision: 10, scale: 7 }),
     isActive: boolean("is_active").notNull().default(true),
+    isApproved: boolean("is_approved").notNull().default(false),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
     ...timestamps,
   },
   (t) => [
     check("shops_currency_iso_4217", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     index("shops_created_by_idx").on(t.createdBy),
+    index("shops_is_approved_idx").on(t.isApproved),
   ],
 );
 
@@ -97,6 +114,55 @@ export const shopMembers = pgTable(
   ],
 );
 
+/**
+ * Pending invitations to join a shop's team. The invitee accepts by signing in
+ * with the invited (verified) email; accepting creates the `shop_members` row
+ * and deletes the invite. Owners are never invited: a shop has one owner, the
+ * user who registered it.
+ */
+export const shopInvites = pgTable(
+  "shop_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    // Stored lower-cased; matched against the signed-in user's email.
+    email: varchar("email", { length: 320 }).notNull(),
+    role: shopMemberRole("role").notNull(),
+    invitedBy: uuid("invited_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    unique("shop_invites_shop_email_key").on(t.shopId, t.email),
+    check("shop_invites_role_not_owner", sql`${t.role} <> 'owner'`),
+    check("shop_invites_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    index("shop_invites_email_idx").on(t.email),
+  ],
+);
+
+export const savedShops = pgTable(
+  "saved_shops",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    buyerId: uuid("buyer_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [
+    unique("saved_shops_buyer_shop_key").on(t.buyerId, t.shopId),
+    index("saved_shops_buyer_id_idx").on(t.buyerId),
+    index("saved_shops_shop_id_idx").on(t.shopId),
+  ],
+);
+
 export const listings = pgTable(
   "listings",
   {
@@ -105,14 +171,24 @@ export const listings = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 200 }).notNull(),
-    price: numeric("price", { precision: 12, scale: 2 }).notNull(),
+    kind: sellingKind("kind").notNull(),
+    // Free listings have no price; discount listings always set it.
+    price: numeric("price", { precision: 12, scale: 2 }),
+    originalPrice: numeric("original_price", { precision: 12, scale: 2 }),
     quantityAvailable: integer("quantity_available").notNull(),
+    quantityLeft: integer("quantity_left").notNull(),
     status: listingStatus("status").notNull(),
+    pickupUntil: timestamp("pickup_until", { withTimezone: true }).notNull(),
+    allergens: text("allergens").array().notNull(),
+    description: text("description"),
+    safeToEat: boolean("safe_to_eat").notNull().default(false),
+    soldOutAt: timestamp("sold_out_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
     check("listings_price_non_negative", sql`${t.price} >= 0`),
     check("listings_quantity_available_non_negative", sql`${t.quantityAvailable} >= 0`),
+    check("listings_quantity_left_non_negative", sql`${t.quantityLeft} >= 0`),
     index("listings_shop_id_status_idx").on(t.shopId, t.status),
     index("listings_status_idx").on(t.status),
   ],
@@ -196,5 +272,51 @@ export const reviews = pgTable(
     unique("reviews_order_id_key").on(t.orderId),
     check("reviews_rating_range", sql`${t.rating} between 1 and 5`),
     index("reviews_shop_id_idx").on(t.shopId),
+  ],
+);
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    reason: varchar("reason", { length: 50 }).notNull(),
+    details: text("details"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedAction: varchar("resolved_action", { length: 20 }),
+    ...timestamps,
+  },
+  (t) => [
+    index("reports_listing_id_idx").on(t.listingId),
+    index("reports_reporter_id_idx").on(t.reporterId),
+  ],
+);
+
+/** Who did what in the admin panel. Entries are only ever added, never changed. */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: uuid("actor_id").references(() => profiles.id, { onDelete: "set null" }),
+    /** The admin's name at the time, kept even if their profile is deleted. */
+    actorName: varchar("actor_name", { length: 160 }).notNull(),
+    /** e.g. "shop.approved", "listing.hidden", "admin.granted". */
+    action: varchar("action", { length: 40 }).notNull(),
+    targetType: varchar("target_type", { length: 20 }).notNull(),
+    targetId: uuid("target_id"),
+    /** The target's name at the time (shop, listing or person). */
+    targetLabel: varchar("target_label", { length: 300 }),
+    /** Reason or other context, e.g. a rejection reason. */
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("admin_audit_log_created_at_idx").on(t.createdAt.desc()),
+    index("admin_audit_log_target_idx").on(t.targetType, t.targetId),
   ],
 );

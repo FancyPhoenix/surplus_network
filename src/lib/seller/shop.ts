@@ -1,87 +1,91 @@
-/** Shop types from the Figma "Register shop" chips. */
-export const shopTypes = [
-  { slug: "bakery", label: "Bakery" },
-  { slug: "restaurant", label: "Restaurant" },
-  { slug: "mini-mart", label: "Mini mart" },
-  { slug: "tea-shop", label: "Tea shop" },
-  { slug: "cake-shop", label: "Cake shop" },
-  { slug: "market-seller", label: "Market seller" },
-  { slug: "other", label: "Other" },
-] as const;
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { shops, profiles, shopMembers } from "@/db/schema";
+import { deletePhotos, uploadPhoto } from "@/lib/storage";
+import type { RegisterShopInput } from "./form-shared";
 
-export type ShopTypeSlug = (typeof shopTypes)[number]["slug"];
-
-/** Photo constraints shared by the file input and the server action. */
-const SHOP_PHOTO_MIME_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-] as const;
-const SHOP_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jpe", ".png", ".webp"] as const;
-
-export const SHOP_PHOTO_ACCEPT = [
-  ...SHOP_PHOTO_MIME_TYPES,
-  ...SHOP_PHOTO_EXTENSIONS,
-].join(",");
-export const SHOP_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-
-const shopPhotoMimeTypes: ReadonlySet<string> = new Set(SHOP_PHOTO_MIME_TYPES);
-const shopPhotoExtensions: readonly string[] = SHOP_PHOTO_EXTENSIONS;
-
-export function isShopPhoto(file: File): boolean {
-  if (file.size === 0 || file.size > SHOP_PHOTO_MAX_BYTES) return false;
-
-  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
-  if (shopPhotoMimeTypes.has(file.type.toLowerCase())) return true;
-
-  // Some browsers leave type empty; allow the extension only in that case.
-  return file.type === "" && shopPhotoExtensions.includes(extension);
-}
-
-export function isShopType(value: unknown): value is ShopTypeSlug {
-  return shopTypes.some((type) => type.slug === value);
-}
-
-/** Form state shared by the server action and the client form. */
-export type RegisterShopState = {
-  status: "idle" | "submitted" | "error";
-  shopId?: string;
-  field?: "shopName" | "shopType" | "address" | "shopPhoto" | "phone";
-  message?: string;
-};
-
-export const initialRegisterShopState: RegisterShopState = { status: "idle" };
-
-/** Example values from the design; real shop data will replace them later. */
-export const registerShopDemo = {
-  shopName: "Shwe Bakery",
-  address: "No. 12, Hanthawaddy Road, Sanchaung Township, Yangon",
-  phonePlaceholder: "9 xxx xxx xxx",
-};
-
-export type RegisterShopInput = {
-  shopName: string;
-  shopType: ShopTypeSlug;
-  address: string;
-  phone: string;
-  photoName: string;
-  latitude?: number;
-  longitude?: number;
-};
+export * from "./form-shared";
 
 type RegisterResult = { ok: true; shopId: string } | { ok: false; message: string };
 
-/**
- * Placeholder backend for shop registration.
- *
- * Replace the body with the shops API call (and upload `photoName` to object
- * storage) once the backend is ready. The action and UI depend only on this
- * contract, so they need no changes then.
- */
-export async function registerShop(input: RegisterShopInput): Promise<RegisterResult> {
-  // TODO: POST the shop to the backend and store the photo and location.
-  void input;
+/** Creates a shop owned by the given user, reusing an existing profile. */
+export async function registerShop(
+  input: RegisterShopInput,
+  userId: string,
+): Promise<RegisterResult> {
+  const db = getDb();
 
-  return { ok: true, shopId: "demo-shop" };
+  const existingProfile = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
+
+  const existingMembership = await db
+    .select({ role: shopMembers.role })
+    .from(shopMembers)
+    .where(eq(shopMembers.userId, userId))
+    .limit(1);
+
+  if (existingMembership.length > 0 && existingMembership[0].role === "owner") {
+    return { ok: false, message: "You already own a shop." };
+  }
+
+  // The profile id must equal the Neon Auth user id: every session lookup
+  // (seller membership, buyer context, admin check) matches on it.
+  let profileId = existingProfile[0]?.id;
+  if (!profileId) {
+    await db
+      .insert(profiles)
+      .values({ id: userId, displayName: input.shopName, phone: input.phone })
+      .onConflictDoNothing();
+    profileId = userId;
+  }
+
+  // The id is chosen here so the photo can be stored under the shop's folder.
+  const shopId = randomUUID();
+  let photoKey: string | null = null;
+  if (input.photo) {
+    const upload = await uploadPhoto(input.photo, "shops", shopId);
+    if (!upload.ok) return { ok: false, message: upload.message };
+    photoKey = upload.key;
+  }
+
+  let shop: { id: string } | undefined;
+  try {
+    [shop] = await db
+      .insert(shops)
+      .values({
+        id: shopId,
+        createdBy: profileId,
+        name: input.shopName,
+        category: input.shopType,
+        currency: "MMK",
+        address: input.address,
+        phone: input.phone,
+        photoUrl: photoKey,
+        latitude: input.latitude !== undefined ? String(input.latitude) : null,
+        longitude: input.longitude !== undefined ? String(input.longitude) : null,
+        isActive: true,
+        isApproved: false,
+      })
+      .returning({ id: shops.id });
+  } catch (error) {
+    await deletePhotos([photoKey]);
+    throw error;
+  }
+
+  if (!shop) {
+    await deletePhotos([photoKey]);
+    return { ok: false, message: "Failed to create shop." };
+  }
+
+  await db.insert(shopMembers).values({
+    shopId: shop.id,
+    userId: profileId,
+    role: "owner",
+  });
+
+  return { ok: true, shopId: shop.id };
 }
