@@ -2,12 +2,18 @@ import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
+  isForeignKeyViolation,
   jsonError,
-  optionalText,
   readJsonObject,
   requiredText,
 } from "@/lib/api/validation";
-import { requireCurrentUserShopStaff, requireCurrentUserShopOwner } from "@/lib/seller/auth";
+import { shopPhotoKeys, shopPhotoUrl } from "@/lib/photos";
+import { deletePhotos } from "@/lib/storage";
+import {
+  requireCurrentUserShopManager,
+  requireCurrentUserShopOwner,
+  requireCurrentUserShopStaff,
+} from "@/lib/seller/auth";
 import { getCurrentUserId } from "@/lib/seller/context";
 import { saveShopDetails } from "@/lib/seller/edit-shop-details";
 import { isShopType } from "@/lib/seller/form-shared";
@@ -29,7 +35,6 @@ function parseRegisterInput(body: unknown): RegisterShopInput | null {
   const shopName = requiredText(record.shopName, 200);
   const address = requiredText(record.address, 1000);
   const phone = requiredText(record.phone, 32);
-  const photoName = optionalText(record.photoName, 500);
   const shopType = record.shopType;
   const latitudeRaw = record.latitude;
   const longitudeRaw = record.longitude;
@@ -37,7 +42,6 @@ function parseRegisterInput(body: unknown): RegisterShopInput | null {
   if (!shopName || !address || !phone) return null;
   if (!isShopType(shopType)) return null;
   if (!PHONE_PATTERN.test(phone)) return null;
-  if (photoName === null) return null;
 
   let latitude: number | undefined;
   let longitude: number | undefined;
@@ -58,7 +62,6 @@ function parseRegisterInput(body: unknown): RegisterShopInput | null {
     shopType,
     address,
     phone,
-    photoName,
     ...(latitude !== undefined ? { latitude } : {}),
     ...(longitude !== undefined ? { longitude } : {}),
   };
@@ -93,13 +96,18 @@ export async function GET() {
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  return Response.json(shop[0], { headers: NO_STORE });
+  // The database holds a storage key; callers get a short-lived signed URL.
+  return Response.json(
+    { ...shop[0], photoUrl: await shopPhotoUrl(shop[0]) },
+    { headers: NO_STORE },
+  );
 }
 
 export async function POST(req: Request) {
   const body = await readJsonObject(req);
   if (!body) return jsonError("Expected a JSON object.");
 
+  if (body.photoName !== undefined) return jsonError("Photos can't be sent as JSON. Upload the shop photo to PUT /api/seller/shop/photo as multipart form data (field \"photo\").");
   const input = parseRegisterInput(body);
   if (!input) return jsonError("Invalid shop registration data.");
 
@@ -119,7 +127,7 @@ export async function PATCH(req: Request) {
   const shopName = requiredText(body.shopName, 200);
   const address = requiredText(body.address, 1000);
   const phone = requiredText(body.phone, 32);
-  const photoName = optionalText(body.photoName, 500);
+  if (body.photoName !== undefined) return jsonError("Photos can't be sent as JSON. Upload the shop photo to PUT /api/seller/shop/photo as multipart form data (field \"photo\").");
 
   if (!shopName) return jsonError("Enter a shop name.");
   if (!isShopType(body.shopType)) return jsonError("Choose a valid shop type.");
@@ -127,9 +135,9 @@ export async function PATCH(req: Request) {
   if (!phone || !PHONE_PATTERN.test(phone)) {
     return jsonError("Enter a valid contact phone number.");
   }
-  if (photoName === null) return jsonError("Invalid photo name.");
 
-  const auth = await requireCurrentUserShopOwner();
+  // Owners and managers may edit shop details.
+  const auth = await requireCurrentUserShopManager();
   if (auth instanceof Response) return auth;
 
   const result = await saveShopDetails({
@@ -138,7 +146,6 @@ export async function PATCH(req: Request) {
     shopType: body.shopType as import("@/lib/seller/form-shared").ShopTypeSlug,
     address,
     phone,
-    ...(photoName ? { photoName } : {}),
   });
 
   if (!result.ok) return jsonError(result.message, 404);
@@ -160,7 +167,19 @@ export async function DELETE() {
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  await db.delete(shops).where(eq(shops.id, auth.shopId));
+  const photoKeys = await shopPhotoKeys(auth.shopId);
+  try {
+    await db.delete(shops).where(eq(shops.id, auth.shopId));
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return jsonError(
+        "This shop has orders and cannot be deleted.",
+        409,
+      );
+    }
+    throw error;
+  }
 
+  await deletePhotos(photoKeys);
   return Response.json({ ok: true }, { headers: NO_STORE });
 }

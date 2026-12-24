@@ -62,6 +62,7 @@ export const profiles = pgTable("profiles", {
   phone: varchar("phone", { length: 32 }),
   latitude: numeric("latitude", { precision: 10, scale: 7 }),
   longitude: numeric("longitude", { precision: 10, scale: 7 }),
+  locationLabel: text("location_label"),
   isAdmin: boolean("is_admin").notNull().default(false),
   ...timestamps,
 });
@@ -110,6 +111,36 @@ export const shopMembers = pgTable(
   (t) => [
     primaryKey({ name: "shop_members_pk", columns: [t.shopId, t.userId] }),
     index("shop_members_user_id_idx").on(t.userId),
+  ],
+);
+
+/**
+ * Pending invitations to join a shop's team. The invitee accepts by signing in
+ * with the invited (verified) email; accepting creates the `shop_members` row
+ * and deletes the invite. Owners are never invited: a shop has one owner, the
+ * user who registered it.
+ */
+export const shopInvites = pgTable(
+  "shop_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id")
+      .notNull()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    // Stored lower-cased; matched against the signed-in user's email.
+    email: varchar("email", { length: 320 }).notNull(),
+    role: shopMemberRole("role").notNull(),
+    invitedBy: uuid("invited_by").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    unique("shop_invites_shop_email_key").on(t.shopId, t.email),
+    check("shop_invites_role_not_owner", sql`${t.role} <> 'owner'`),
+    check("shop_invites_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    index("shop_invites_email_idx").on(t.email),
   ],
 );
 
@@ -263,5 +294,29 @@ export const reports = pgTable(
   (t) => [
     index("reports_listing_id_idx").on(t.listingId),
     index("reports_reporter_id_idx").on(t.reporterId),
+  ],
+);
+
+/** Who did what in the admin panel. Entries are only ever added, never changed. */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: uuid("actor_id").references(() => profiles.id, { onDelete: "set null" }),
+    /** The admin's name at the time, kept even if their profile is deleted. */
+    actorName: varchar("actor_name", { length: 160 }).notNull(),
+    /** e.g. "shop.approved", "listing.hidden", "admin.granted". */
+    action: varchar("action", { length: 40 }).notNull(),
+    targetType: varchar("target_type", { length: 20 }).notNull(),
+    targetId: uuid("target_id"),
+    /** The target's name at the time (shop, listing or person). */
+    targetLabel: varchar("target_label", { length: 300 }),
+    /** Reason or other context, e.g. a rejection reason. */
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("admin_audit_log_created_at_idx").on(t.createdAt.desc()),
+    index("admin_audit_log_target_idx").on(t.targetType, t.targetId),
   ],
 );

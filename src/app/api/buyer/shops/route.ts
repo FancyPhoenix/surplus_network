@@ -1,7 +1,8 @@
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { and, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, eq, ilike, sql, type SQL, gt } from "drizzle-orm";
 import { jsonError, optionalText } from "@/lib/api/validation";
+import { shopPhotoUrl } from "@/lib/photos";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   }
 
   const db = getDb();
-  const conditions: SQL[] = [eq(shops.isActive, true)];
+  const conditions: SQL[] = [eq(shops.isActive, true), eq(shops.isApproved, true)];
 
   if (category && category !== "all") {
     conditions.push(eq(shops.category, category));
@@ -34,6 +35,7 @@ export async function GET(req: Request) {
       category: shops.category,
       isApproved: shops.isApproved,
       address: shops.address,
+      photoUrl: shops.photoUrl,
     })
     .from(shops)
     .where(and(...conditions));
@@ -44,7 +46,7 @@ export async function GET(req: Request) {
       count: sql<number>`count(*)`.mapWith((value) => Number(value)),
     })
     .from(listings)
-    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`))
+    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`, gt(listings.pickupUntil, sql`now()`)))
     .groupBy(listings.shopId);
 
   const countsMap = new Map<string, number>();
@@ -53,14 +55,16 @@ export async function GET(req: Request) {
   }
 
   return Response.json(
-    allShops.map((shop) => ({
+    await Promise.all(allShops.map(async (shop) => ({
       id: shop.id,
       name: shop.name,
       category: shop.category,
       isApproved: shop.isApproved,
       address: shop.address,
+      // A short-lived signed URL, or null when the shop has no photo.
+      photoUrl: await shopPhotoUrl(shop),
       availableCount: countsMap.get(shop.id) ?? 0,
-    })),
+    }))),
     { headers: NO_STORE },
   );
 }

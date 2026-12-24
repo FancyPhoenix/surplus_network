@@ -7,6 +7,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
+import { StoredPhoto } from "@/components/stored-photo";
 import { isFree, isSoldOut, shopFor } from "@/lib/buyer/food";
 import type { FoodListing } from "@/lib/buyer/food";
 import { discountPercent, formatDistance, formatKyat } from "@/lib/format";
@@ -44,8 +45,12 @@ export function FoodCard({ listing }: { listing: FoodListing }) {
     <article
       className={`relative isolate flex h-full gap-3 rounded-card border border-ink-200 bg-white p-3 shadow-card hover:border-brand-500 has-[h3_a:focus-visible]:outline-2 has-[h3_a:focus-visible]:outline-offset-2 has-[h3_a:focus-visible]:outline-brand-700 ${soldOut ? "opacity-50" : ""}`}
     >
-      <div className="relative flex h-29.5 w-24 shrink-0 items-center justify-center rounded-btn bg-brand-100">
-        <ImageIcon aria-hidden="true" className="size-6.5 text-brand-500" />
+      <div className="relative flex h-29.5 w-24 shrink-0 items-center justify-center overflow-hidden rounded-btn bg-brand-100">
+        {listing.photoUrl ? (
+          <StoredPhoto src={listing.photoUrl} sizes="96px" />
+        ) : (
+          <ImageIcon aria-hidden="true" className="size-6.5 text-brand-500" />
+        )}
         <span
           className={`absolute top-1.5 left-1.5 rounded-badge px-1.75 py-0.75 text-micro font-extrabold text-white ${soldOut ? "bg-ink-400" : "bg-brand-600"}`}
         >

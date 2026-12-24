@@ -1,7 +1,8 @@
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt, sql } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
+import { attachListingPhotos, shopPhotoUrl } from "@/lib/photos";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,6 +22,7 @@ export async function GET(
       category: shops.category,
       isApproved: shops.isApproved,
       address: shops.address,
+      photoUrl: shops.photoUrl,
     })
     .from(shops)
     .where(and(eq(shops.id, shopId), eq(shops.isApproved, true)))
@@ -37,6 +39,8 @@ export async function GET(
       and(
         eq(listings.shopId, shopId),
         eq(listings.status, "available"),
+        gt(listings.quantityLeft, 0),
+        gt(listings.pickupUntil, sql`now()`),
       ),
     );
 
@@ -47,7 +51,9 @@ export async function GET(
       category: shop[0].category,
       approved: shop[0].isApproved,
       address: shop[0].address,
-      listings: shopListings,
+      // Short-lived signed URLs (or null) for the shop and each listing's cover photo.
+      photoUrl: await shopPhotoUrl(shop[0]),
+      listings: await attachListingPhotos(shopListings),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -67,7 +67,7 @@ export async function submitFoodEdit(
     id,
     kind,
     name,
-    ...(photoFile ? { photoName: photoFile.name } : {}),
+    ...(photoFile ? { photo: photoFile } : {}),
     ...(kind === "discount" ? { normalPrice, yourPrice } : { safeToEat: true }),
     quantity,
     quantityLabel: postFoodDemo[kind].quantityLabel,

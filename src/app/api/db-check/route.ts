@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { sql } from "drizzle-orm";
+import { requireAdmin } from "@/lib/auth/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,6 +19,10 @@ const expectedTables = [
 ] as const;
 
 export async function GET() {
+  // Diagnostic: lists tables and shops (including unapproved ones). Admins only.
+  const admin = await requireAdmin();
+  if (admin instanceof Response) return admin;
+
   const headers = {
     "Cache-Control": "no-store",
   };

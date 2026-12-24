@@ -3,13 +3,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RefreshLocation } from "@/components/buyer/location/refresh-location";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
+import { getBuyerProfile } from "@/lib/buyer/profile";
 
 export const metadata: Metadata = { title: "Location | Surplus Network" };
+
+export const dynamic = "force-dynamic";
 
 const cardClasses =
   "flex flex-col gap-3 rounded-card border border-ink-200 bg-white p-4";
 
-export default function LocationPage() {
+export default async function LocationPage() {
+  const { hasLocation, locationLabel } = await getBuyerProfile();
+
   return (
     <>
       {/* Mobile back button and title (Figma "Top bar"), below the shared header. */}
@@ -44,13 +49,17 @@ export default function LocationPage() {
                 <MapPin aria-hidden="true" className="size-5.5" />
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
-                <p className="text-button text-ink-900">Location is on</p>
+                <p className="text-button text-ink-900">
+                  {hasLocation ? locationLabel || "Location saved" : "Location not set"}
+                </p>
                 <p className="text-body-sm font-medium text-ink-600">
-                  Location not set
+                  {hasLocation
+                    ? "Food is sorted by distance from this area."
+                    : "Save your location to see the nearest food first."}
                 </p>
               </div>
             </div>
-            <RefreshLocation initialLabel="Not yet set" />
+            <RefreshLocation hasLocation={hasLocation} />
           </section>
 
           <section aria-labelledby="location-use" className={cardClasses}>

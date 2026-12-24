@@ -5,9 +5,9 @@ import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { submitShopDetails } from "@/app/(seller)/seller/profile/edit-shop-details/actions";
 import {
   initialEditShopDetailsState,
-  editShopDetailsDemo,
   SHOP_PHOTO_ACCEPT,
   shopTypes,
+  type ShopDetailsForEdit,
   type ShopTypeSlug,
 } from "@/lib/seller/form-shared";
 
@@ -36,17 +36,20 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** Figma "Seller · Edit shop details" form. */
-export function SellerEditShopDetailsForm() {
+export function SellerEditShopDetailsForm({ initial }: { initial: ShopDetailsForEdit }) {
   const [state, formAction, pending] = useActionState(
     submitShopDetails,
     initialEditShopDetailsState,
   );
-  const [shopName, setShopName] = useState(editShopDetailsDemo.shopName);
-  const [shopType, setShopType] = useState<ShopTypeSlug>(editShopDetailsDemo.shopType);
-  const [address, setAddress] = useState(editShopDetailsDemo.address);
-  const [phone, setPhone] = useState(editShopDetailsDemo.phone);
+  // Start from the shop's saved details (not the design's example values).
+  const [shopName, setShopName] = useState(initial.shopName);
+  const [shopType, setShopType] = useState<ShopTypeSlug>(initial.shopType);
+  const [address, setAddress] = useState(initial.address);
+  const [phone, setPhone] = useState(initial.phone);
   const [photoName, setPhotoName] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  // A newly picked file wins; otherwise show the stored photo.
+  const shownPhoto = photoPreviewUrl ?? initial.photoUrl;
 
   useEffect(() => {
     return () => {
@@ -138,7 +141,7 @@ export function SellerEditShopDetailsForm() {
             onChange={(event) => setAddress(event.target.value)}
             aria-invalid={Boolean(errorFor("address")) || undefined}
             aria-describedby={errorFor("address") ? "shop-address-error" : undefined}
-            className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[21px] text-ink-900 outline-none"
+            className="w-full resize-none bg-transparent text-body-lg font-semibold leading-[1.3125rem] text-ink-900 outline-none"
           />
         </div>
         <p className="text-micro font-medium text-ink-400">Buyers see this on your shop page.</p>
@@ -150,7 +153,7 @@ export function SellerEditShopDetailsForm() {
         <label
           htmlFor="shop-photo"
           className={`relative flex min-h-[150px] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-btn bg-brand-100 ${
-            photoPreviewUrl ? "p-0" : "gap-3 p-4"
+            shownPhoto ? "p-0" : "gap-3 p-4"
           } ${errorFor("shopPhoto") ? "ring-2 ring-danger-500" : ""} focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700`}
         >
           <input
@@ -170,10 +173,10 @@ export function SellerEditShopDetailsForm() {
             aria-describedby={errorFor("shopPhoto") ? "shop-photo-error" : undefined}
             className="absolute inset-0 z-20 size-full cursor-pointer opacity-0"
           />
-          {photoPreviewUrl ? (
+          {shownPhoto ? (
             <Image
-              src={photoPreviewUrl}
-              alt="Selected shop photo preview"
+              src={shownPhoto}
+              alt={photoPreviewUrl ? "Selected shop photo preview" : "Current shop photo"}
               fill
               unoptimized
               className="object-cover"
@@ -182,7 +185,7 @@ export function SellerEditShopDetailsForm() {
             <>
               <Image src="/icons/edit-shop-details/image.svg" alt="" width={36} height={36} />
               <span className="max-w-full truncate px-4 text-caption font-semibold text-ink-600">
-                Current shop photo
+                Add a shop photo
               </span>
             </>
           )}

@@ -15,6 +15,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
+import { StoredPhoto } from "@/components/stored-photo";
 import { categoryLabel, isFree, shopFor } from "@/lib/buyer/food";
 import type { FoodListing } from "@/lib/buyer/food";
 import { discountPercent, formatDistance, formatKyat } from "@/lib/format";
@@ -43,14 +44,23 @@ export function FoodPhoto({
 
   return (
     <div
-      className={`relative flex items-center justify-center rounded-card lg:h-110 lg:w-[min(560px,46%)] lg:shrink-0 lg:rounded-dialog ${
+      className={`relative flex items-center justify-center overflow-hidden max-lg:-mx-4 max-lg:-mt-8 lg:h-110 lg:w-[min(560px,46%)] lg:shrink-0 lg:rounded-dialog ${
         soldOut ? "h-62.5 bg-ink-200" : "h-65 bg-brand-100"
       }`}
     >
-      <ImageIcon
-        aria-hidden="true"
-        className={soldOut ? "size-11 text-ink-400 lg:size-16" : "size-12 text-brand-500 lg:size-16"}
-      />
+      {listing.photoUrl ? (
+        <StoredPhoto
+          src={listing.photoUrl}
+          alt={`Photo of ${listing.name}`}
+          sizes="(min-width: 1024px) 560px, 100vw"
+          className={soldOut ? "grayscale" : ""}
+        />
+      ) : (
+        <ImageIcon
+          aria-hidden="true"
+          className={soldOut ? "size-11 text-ink-400 lg:size-16" : "size-12 text-brand-500 lg:size-16"}
+        />
+      )}
 
       <Link
         href="/"
@@ -117,7 +127,7 @@ export function FoodInfoCard({ listing }: { listing: FoodListing }) {
   return (
     <section className={`${cardClasses} gap-3`}>
       <ShopLine listing={listing} />
-      <h1 className="text-[22px] leading-7 font-extrabold text-ink-900">
+      <h1 className="text-[1.375rem] leading-7 font-extrabold text-ink-900">
         {listing.name}
       </h1>
 

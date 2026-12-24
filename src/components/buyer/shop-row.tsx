@@ -1,5 +1,6 @@
 import { ChevronRight, CircleCheck, Store } from "lucide-react";
 import Link from "next/link";
+import { StoredPhoto } from "@/components/stored-photo";
 import type { ShopSummary } from "@/lib/buyer/shops";
 
 /** One shop in the buyer shops list. */
@@ -12,14 +13,18 @@ export function ShopRow({ shop }: { shop: ShopSummary }) {
       className={`flex items-center gap-3 rounded-card border border-ink-200 bg-white p-3.5 shadow-card transition-colors hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${hasFood ? "" : "opacity-75"}`}
     >
       <span
-        className={`flex size-14 shrink-0 items-center justify-center rounded-2xl ${hasFood ? "bg-brand-100 text-brand-600" : "bg-ink-100 text-ink-400"}`}
+        className={`relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl ${hasFood ? "bg-brand-100 text-brand-600" : "bg-ink-100 text-ink-400"}`}
       >
-        <Store aria-hidden="true" className="size-6.5" />
+        {shop.photoUrl ? (
+          <StoredPhoto src={shop.photoUrl} sizes="56px" />
+        ) : (
+          <Store aria-hidden="true" className="size-6.5" />
+        )}
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[15px]/normal font-extrabold text-ink-900">
+          <span className="truncate text-[0.9375rem]/normal font-extrabold text-ink-900">
             {shop.name}
           </span>
           {shop.approved ? (

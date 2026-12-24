@@ -1,9 +1,16 @@
 import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
+import {
+  isForeignKeyViolation,
+  isUuid,
+  jsonError,
+  readJsonObject,
+} from "@/lib/api/validation";
 import { parseListingPayload } from "@/lib/api/listing-input";
-import { requireShopOwner } from "@/lib/seller/auth";
+import { listingPhotoKeys } from "@/lib/photos";
+import { deletePhotos } from "@/lib/storage";
+import { requireShopManager, requireShopStaff } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,8 +32,8 @@ export async function GET(_req: Request, { params }: RouteContext) {
 
   if (listing.length === 0) return jsonError("Listing not found", 404);
 
-  // Enforce shop ownership.
-  const auth = await requireShopOwner(listing[0].shopId);
+  // Any team member (staff or higher) may read the listing.
+  const auth = await requireShopStaff(listing[0].shopId);
   if (auth instanceof Response) return auth;
 
   const fullListing = await db
@@ -51,8 +58,8 @@ export async function PATCH(req: Request, { params }: RouteContext) {
 
   if (listing.length === 0) return jsonError("Listing not found", 404);
 
-  // Enforce shop ownership.
-  const auth = await requireShopOwner(listing[0].shopId);
+  // Owners and managers may manage listings.
+  const auth = await requireShopManager(listing[0].shopId);
   if (auth instanceof Response) return auth;
 
   const body = await readJsonObject(req);
@@ -98,16 +105,29 @@ export async function DELETE(_req: Request, { params }: RouteContext) {
 
   if (listing.length === 0) return jsonError("Listing not found", 404);
 
-  // Enforce shop ownership.
-  const auth = await requireShopOwner(listing[0].shopId);
+  // Owners and managers may manage listings.
+  const auth = await requireShopManager(listing[0].shopId);
   if (auth instanceof Response) return auth;
 
-  const deleted = await db
-    .delete(listings)
-    .where(eq(listings.id, id))
-    .returning({ id: listings.id });
+  const photoKeys = await listingPhotoKeys([id]);
+  let deleted: { id: string }[];
+  try {
+    deleted = await db
+      .delete(listings)
+      .where(eq(listings.id, id))
+      .returning({ id: listings.id });
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return jsonError(
+        "This listing has orders and cannot be deleted. Unpublish it instead.",
+        409,
+      );
+    }
+    throw error;
+  }
 
   if (deleted.length === 0) return jsonError("Listing not found", 404);
 
+  await deletePhotos(photoKeys);
   return Response.json({ ok: true });
 }

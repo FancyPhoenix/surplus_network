@@ -3,6 +3,7 @@ import { listings, listingImages } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
 import { requireShopStaff } from "@/lib/seller/auth";
+import { deletePhotos, isPhotoKey } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,9 +41,12 @@ export async function DELETE(
   const deleted = await db
     .delete(listingImages)
     .where(eq(listingImages.id, imageId))
-    .returning({ id: listingImages.id });
+    .returning({ id: listingImages.id, key: listingImages.storagePath });
 
   if (deleted.length === 0) return jsonError("Image not found", 404);
 
+  // Remove the file too, but only if it is in this shop's own folder.
+  const key = deleted[0].key;
+  if (isPhotoKey(key, "listings", listing[0].shopId)) await deletePhotos([key]);
   return Response.json({ ok: true });
 }

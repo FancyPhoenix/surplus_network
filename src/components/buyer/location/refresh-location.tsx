@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 type Status = "idle" | "locating" | "updated" | "blocked" | "failed";
@@ -11,8 +12,9 @@ const messages: Partial<Record<Status, string>> = {
   failed: "We couldn’t get your location. Please try again.",
 };
 
-/** "Last updated" line and the "Refresh my location" button, saving to the buyer profile. */
-export function RefreshLocation({ initialLabel }: { initialLabel: string }) {
+/** Status line and the save/refresh button, saving to the buyer profile. */
+export function RefreshLocation({ hasLocation }: { hasLocation: boolean }) {
+  const router = useRouter();
   const [status, setStatus] = useState<Status>("idle");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -31,6 +33,8 @@ export function RefreshLocation({ initialLabel }: { initialLabel: string }) {
         throw new Error(body.error ?? "Failed to save location.");
       }
       setStatus("updated");
+      // Re-render server data (this page's status, the header pill).
+      router.refresh();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save location.");
       setStatus("failed");
@@ -57,19 +61,22 @@ export function RefreshLocation({ initialLabel }: { initialLabel: string }) {
     );
   }
 
-  const message =
-    saveError ??
-    messages[status] ??
-    (status === "updated" ? "Last updated just now" : undefined);
+  const errorMessage = saveError ?? messages[status];
+  const label =
+    status === "updated"
+      ? "Saved just now"
+      : hasLocation
+        ? "Refresh it when you're somewhere new."
+        : "Not set yet";
 
   return (
     <>
       <p className="text-caption font-medium text-ink-600" aria-live="polite">
-        {status === "updated" ? "Last updated just now" : initialLabel}
+        {label}
       </p>
-      {message && (
+      {errorMessage && (
         <p role="alert" className="text-caption font-medium text-danger-600">
-          {message}
+          {errorMessage}
         </p>
       )}
       <button
@@ -82,7 +89,11 @@ export function RefreshLocation({ initialLabel }: { initialLabel: string }) {
           aria-hidden="true"
           className={`size-4 ${status === "locating" || saving ? "animate-spin" : ""}`}
         />
-        {status === "locating" || saving ? "Saving your location…" : "Refresh my location"}
+        {status === "locating" || saving
+          ? "Saving your location…"
+          : hasLocation || status === "updated"
+            ? "Refresh my location"
+            : "Use my current location"}
       </button>
     </>
   );

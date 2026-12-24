@@ -4,11 +4,13 @@
  * Client-safe contracts live in `form-shared.ts`.
  */
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { listings, shops } from "@/db/schema";
+import { listingImages, listings, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
-import { getCurrentShopId } from "./context";
+import { attachListingPhotos, listingPhotoKeys } from "@/lib/photos";
+import { deletePhotos, isPhotoKey, uploadPhoto } from "@/lib/storage";
+import { getCurrentShopId, getCurrentShopIdForRole } from "./context";
 import {
   formatKs,
   postFoodDemo,
@@ -48,9 +50,11 @@ export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood |
   const kind = listing.kind as SellingType;
   const isDiscount = kind === "discount";
   const quantity = Number(listing.quantityLeft);
+  const [withPhoto] = await attachListingPhotos([{ id: listing.id, shopId: listing.shopId }]);
 
   return {
     id: listing.id,
+    photoUrl: withPhoto.photoUrl,
     shopName: shop[0]?.name ?? "",
     approvalLabel: listing.status === "available" ? "Live" : "Ended",
     statusLine: `${quantity} left`,
@@ -79,8 +83,10 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
     return { ok: false, message: "This post no longer exists." };
   }
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) return { ok: false, message: "No shop found." };
+  if (!(await getCurrentShopId())) return { ok: false, message: "No shop found." };
+  // Changing a listing needs the manager role or higher, as in /api/seller/listings/[id].
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { ok: false, message: "You need to be the shop owner or a manager to do this." };
 
   const db = getDb();
   const isDiscount = input.kind === "discount";
@@ -90,27 +96,66 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
     return { ok: false, message: "Choose a valid pick-up time." };
   }
 
-  const result = await db
-    .update(listings)
-    .set({
-      name: input.name,
-      kind: input.kind,
-      price: isDiscount ? String(input.yourPrice ?? 0) : null,
-      originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
-      quantityAvailable: input.quantity,
-      quantityLeft: input.quantity,
-      pickupUntil,
-      allergens: input.allergens,
-      description: input.description ?? null,
-      safeToEat: !isDiscount ? (input.safeToEat ?? false) : false,
-    })
-    .where(and(eq(listings.id, input.id), eq(listings.shopId, shopId)))
-    .returning({ id: listings.id });
+  // Upload first: a failed upload changes nothing.
+  let newKey: string | null = null;
+  if (input.photo) {
+    const upload = await uploadPhoto(input.photo, "listings", shopId);
+    if (!upload.ok) return { ok: false, message: upload.message };
+    newKey = upload.key;
+  }
 
-  if (result.length === 0) {
+  let replacedKey: string | null = null;
+  let updated: boolean;
+  try {
+    updated = await db.transaction(async (tx) => {
+      const result = await tx
+        .update(listings)
+        .set({
+          name: input.name,
+          kind: input.kind,
+          price: isDiscount ? String(input.yourPrice ?? 0) : null,
+          originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
+          quantityAvailable: input.quantity,
+          quantityLeft: input.quantity,
+          pickupUntil,
+          allergens: input.allergens,
+          description: input.description ?? null,
+          safeToEat: !isDiscount ? (input.safeToEat ?? false) : false,
+        })
+        .where(and(eq(listings.id, input.id), eq(listings.shopId, shopId)))
+        .returning({ id: listings.id });
+      if (result.length === 0) return false;
+
+      if (newKey) {
+        // The new photo replaces the cover (first) photo; any others stay.
+        const [cover] = await tx
+          .select({ id: listingImages.id, key: listingImages.storagePath })
+          .from(listingImages)
+          .where(eq(listingImages.listingId, input.id))
+          .orderBy(asc(listingImages.position), asc(listingImages.createdAt))
+          .limit(1);
+        if (cover) {
+          await tx.delete(listingImages).where(eq(listingImages.id, cover.id));
+          replacedKey = cover.key;
+        }
+        await tx
+          .insert(listingImages)
+          .values({ listingId: input.id, storagePath: newKey, position: 0 });
+      }
+      return true;
+    });
+  } catch (error) {
+    await deletePhotos([newKey]);
+    throw error;
+  }
+
+  if (!updated) {
+    await deletePhotos([newKey]);
     return { ok: false, message: "This post no longer exists." };
   }
 
+  // Only delete the old photo if it was this shop's own.
+  if (isPhotoKey(replacedKey, "listings", shopId)) await deletePhotos([replacedKey]);
   return { ok: true };
 }
 
@@ -120,10 +165,13 @@ export async function deleteFoodListing(id: string): Promise<EditFoodResult> {
     return { ok: false, message: "This post no longer exists." };
   }
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) return { ok: false, message: "No shop found." };
+  if (!(await getCurrentShopId())) return { ok: false, message: "No shop found." };
+  // Changing a listing needs the manager role or higher, as in /api/seller/listings/[id].
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { ok: false, message: "You need to be the shop owner or a manager to do this." };
 
   const db = getDb();
+  const photoKeys = await listingPhotoKeys([id]);
   const result = await db
     .delete(listings)
     .where(and(eq(listings.id, id), eq(listings.shopId, shopId)))
@@ -133,5 +181,6 @@ export async function deleteFoodListing(id: string): Promise<EditFoodResult> {
     return { ok: false, message: "This post no longer exists." };
   }
 
+  await deletePhotos(photoKeys);
   return { ok: true };
 }

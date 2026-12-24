@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { StoredPhoto } from "@/components/stored-photo";
 
 type Shop = {
   id: string;
@@ -21,6 +22,8 @@ type Shop = {
   address: string;
   phone: string;
   email: string;
+  /** Signed URL of the owner's shop photo; null when none was uploaded. */
+  photoUrl: string | null;
   locationSet: boolean;
 };
 
@@ -263,18 +266,26 @@ export function ShopApprovals() {
             </div>
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(260px,1fr)]">
-              <div className="flex min-h-[250px] items-center justify-center rounded-card bg-brand-100 p-6 text-center text-brand-700">
-                <div>
-                  <ImageIcon
-                    aria-hidden="true"
-                    size={30}
-                    className="mx-auto"
-                    strokeWidth={1.8}
+              <div className="relative flex min-h-[250px] items-center justify-center overflow-hidden rounded-card bg-brand-100 p-6 text-center text-brand-700">
+                {selectedShop.photoUrl ? (
+                  <StoredPhoto
+                    src={selectedShop.photoUrl}
+                    alt={`Shop photo uploaded by the owner of ${selectedShop.name}`}
+                    sizes="(min-width: 1280px) 50vw, 100vw"
                   />
-                  <p className="mt-2 text-caption font-bold">
-                    Shop photo from the owner
-                  </p>
-                </div>
+                ) : (
+                  <div>
+                    <ImageIcon
+                      aria-hidden="true"
+                      size={30}
+                      className="mx-auto"
+                      strokeWidth={1.8}
+                    />
+                    <p className="mt-2 text-caption font-bold">
+                      No shop photo uploaded
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-card border border-ink-200 bg-white p-4 shadow-card">

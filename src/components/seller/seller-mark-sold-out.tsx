@@ -56,7 +56,7 @@ export function SellerMarkSoldOutScreen({
           </h1>
           <p
             id="mark-sold-out-description"
-            className="text-body-sm font-medium leading-[19px] text-ink-600"
+            className="text-body-sm font-medium leading-[1.1875rem] text-ink-600"
           >
             {confirmation.description}
           </p>

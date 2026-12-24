@@ -123,12 +123,12 @@ export function LocationAccessCard({ variant, content }: Props) {
 
           <h1
             className={`mt-5 font-extrabold text-ink-900 ${
-              isRequired ? "text-[24px] leading-normal" : "text-[26px] leading-normal"
+              isRequired ? "text-[1.5rem] leading-normal" : "text-[1.625rem] leading-normal"
             } lg:mt-5`}
           >
             {content.title}
           </h1>
-          <p className="mt-[18px] max-w-[342px] text-[14px] font-medium leading-[21px] text-ink-600 lg:max-w-none">
+          <p className="mt-[18px] max-w-[342px] text-[0.875rem] font-medium leading-[1.3125rem] text-ink-600 lg:max-w-none">
             {content.description}
           </p>
 
@@ -138,7 +138,7 @@ export function LocationAccessCard({ variant, content }: Props) {
             type="button"
             onClick={requestLocation}
             disabled={status === "locating" || saving}
-            className={`mt-6 flex w-full items-center justify-center gap-2 rounded-btn bg-brand-600 px-4 py-[15px] text-[16px] font-extrabold text-white hover:bg-brand-700 disabled:opacity-60 ${focusClasses}`}
+            className={`mt-6 flex w-full items-center justify-center gap-2 rounded-btn bg-brand-600 px-4 py-[15px] text-[1rem] font-extrabold text-white hover:bg-brand-700 disabled:opacity-60 ${focusClasses}`}
           >
             {isRequired ? (
               <Image
@@ -155,7 +155,7 @@ export function LocationAccessCard({ variant, content }: Props) {
           </button>
 
           {content.secondaryHint ? (
-            <p className="mt-3 text-[12px] font-medium leading-normal text-ink-400">
+            <p className="mt-3 text-[0.75rem] font-medium leading-normal text-ink-400">
               {content.secondaryHint}
             </p>
           ) : null}
@@ -165,6 +165,14 @@ export function LocationAccessCard({ variant, content }: Props) {
               {message}
             </p>
           ) : null}
+
+          {/* Without location, food isn't sorted by distance; the header keeps offering "Set your location". */}
+          <Link
+            href="/"
+            className={`mt-3 rounded-lg px-3 py-2 text-body-sm font-bold text-ink-600 hover:bg-ink-100 hover:text-ink-900 ${focusClasses}`}
+          >
+            {content.skipLabel}
+          </Link>
 
           {!isRequired ? <div className="h-3 lg:hidden" /> : null}
         </div>

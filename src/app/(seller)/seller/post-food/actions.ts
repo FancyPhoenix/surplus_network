@@ -7,7 +7,7 @@ import {
   postFood,
   type PostFoodState,
 } from "@/lib/seller/post-food";
-import { getCurrentShopId } from "@/lib/seller/context";
+import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 
 function fieldError(
   field: NonNullable<PostFoodState["field"]>,
@@ -61,16 +61,18 @@ export async function submitPostFood(
   const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
 
-  const shopId = await getCurrentShopId();
-  if (!shopId) {
+  if (!(await getCurrentShopId())) {
     return { status: "error", message: "No shop found. Register a shop first." };
   }
+  // Posting food needs the manager role or higher in this shop, as in POST /api/seller/listings.
+  const shopId = await getCurrentShopIdForRole("manager");
+  if (!shopId) return { status: "error", message: "You need to be the shop owner or a manager to do this." };
 
   const result = await postFood({
     shopId,
     kind,
     name,
-    photoName: photoFile.name,
+    photo: photoFile,
     quantity,
     quantityLabel: kind === "free" ? "Loaves available" : "Boxes available",
     pickupTime,

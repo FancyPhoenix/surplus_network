@@ -3,11 +3,14 @@ import { getDb } from "@/db";
 import { shops } from "@/db/schema";
 import { getCurrentShopId } from "./context";
 import { getSellerProfile, type SellerProfile } from "./profile";
+import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
 
 export type SellerShopLocation = {
   shopName: string;
   approvalLabel: string;
   saved: boolean;
+  /** Area name for the saved spot, e.g. "Sanchaung, Yangon"; never the raw coordinates. */
+  placeLabel: string | null;
   setOnLabel: string;
   buttonLabel: string;
   note: string;
@@ -38,6 +41,7 @@ export async function getSellerShopLocation(): Promise<SellerShopLocation> {
   const shopId = await getCurrentShopId();
 
   let saved = false;
+  let placeLabel: string | null = null;
   let setOnLabel = "Not set yet";
 
   if (shopId) {
@@ -51,6 +55,7 @@ export async function getSellerShopLocation(): Promise<SellerShopLocation> {
     const row = shop[0];
     if (row?.latitude !== null && row?.longitude !== null) {
       saved = true;
+      placeLabel = await reverseGeocodeLabel(Number(row.latitude), Number(row.longitude));
       setOnLabel = `Set on ${new Date(row.updatedAt).toLocaleDateString("en-US", {
         day: "numeric",
         month: "short",
@@ -63,6 +68,7 @@ export async function getSellerShopLocation(): Promise<SellerShopLocation> {
     shopName: profile.shopName,
     approvalLabel: profile.approvalLabel.replace(" shop", ""),
     saved,
+    placeLabel,
     setOnLabel,
     buttonLabel: "I'm at my shop — update location",
     note: "Only update this while at your shop. Buyers use it for distance and Google Maps directions.",

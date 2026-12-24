@@ -3,6 +3,8 @@ export type LocationAccessContent = {
   description: string;
   primaryActionLabel: string;
   secondaryHint?: string;
+  /** Link that continues without a location (to the home page). */
+  skipLabel: string;
 };
 
 /** Figma "Buyer · Allow location" copy. */
@@ -11,6 +13,7 @@ export const allowLocationContent: LocationAccessContent = {
   description:
     "Allow location so the nearest food shows first. We only use it to sort food by distance — never to track you.",
   primaryActionLabel: "Allow location",
+  skipLabel: "Not now",
 };
 
 /** Figma "Buyer · Location required (denied)" copy. */
@@ -21,6 +24,7 @@ export const locationRequiredContent: LocationAccessContent = {
   primaryActionLabel: "Try again",
   secondaryHint:
     "Turn on location for this site in your browser settings, then tap Try again.",
+  skipLabel: "Continue without location",
 };
 
 // Buyer location is persisted via POST /api/buyer/location from the

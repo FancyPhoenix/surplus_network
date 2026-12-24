@@ -5,7 +5,8 @@ const variants = {
   // Home hero: white field on the green background.
   hero: "h-11 rounded-btn bg-white focus-within:outline-white",
   // Plain page search: grey field used on listing screens.
-  field: "h-11 rounded-btn bg-ink-100 focus-within:outline-brand-700",
+  // Grey on the white phone band; white with a border on the grey desktop page.
+  field: "h-11 rounded-btn bg-ink-100 focus-within:outline-brand-700 lg:border lg:border-ink-200 lg:bg-white",
 };
 
 type SearchFormProps = {

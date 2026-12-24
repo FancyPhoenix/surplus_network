@@ -3,6 +3,7 @@ import { profiles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { jsonError, readJsonObject } from "@/lib/api/validation";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
+import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +26,11 @@ export async function GET() {
 
   const db = getDb();
   const profile = await db
-    .select({ latitude: profiles.latitude, longitude: profiles.longitude })
+    .select({
+      latitude: profiles.latitude,
+      longitude: profiles.longitude,
+      locationLabel: profiles.locationLabel,
+    })
     .from(profiles)
     .where(eq(profiles.id, buyerId))
     .limit(1);
@@ -36,6 +41,7 @@ export async function GET() {
     {
       latitude: profile[0].latitude,
       longitude: profile[0].longitude,
+      locationLabel: profile[0].locationLabel,
     },
     { headers: NO_STORE },
   );
@@ -51,12 +57,23 @@ export async function POST(req: Request) {
   const coords = validateCoordinates(body.latitude, body.longitude);
   if (!coords) return jsonError("Invalid latitude or longitude.");
 
+  const locationLabel = await reverseGeocodeLabel(coords.lat, coords.lng);
+
   const db = getDb();
   const updated = await db
     .update(profiles)
-    .set({ latitude: String(coords.lat), longitude: String(coords.lng) })
+    .set({
+      latitude: String(coords.lat),
+      longitude: String(coords.lng),
+      locationLabel,
+    })
     .where(eq(profiles.id, buyerId))
-    .returning({ id: profiles.id, latitude: profiles.latitude, longitude: profiles.longitude });
+    .returning({
+      id: profiles.id,
+      latitude: profiles.latitude,
+      longitude: profiles.longitude,
+      locationLabel: profiles.locationLabel,
+    });
 
   if (updated.length === 0) return jsonError("Buyer profile not found.", 404);
 

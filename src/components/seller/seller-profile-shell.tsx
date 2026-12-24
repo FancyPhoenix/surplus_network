@@ -1,4 +1,4 @@
-import { ExternalLink, Eye, FileText, MapPin, Pencil, Store } from "lucide-react";
+import { ExternalLink, Eye, FileText, MapPin, Pencil, Store, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -8,12 +8,13 @@ import { SellerNavigation } from "./shop-owner-navigation";
 const focusClasses =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700";
 
-type Active = "overview" | "edit" | "location" | "terms";
+type Active = "overview" | "edit" | "location" | "team" | "terms";
 
 const menu = (shopPreviewHref: string) => [
   { key: "overview" as const, label: "Shop overview", icon: Store, href: "/seller/profile" },
   { key: "edit" as const, label: "Edit shop details", icon: Pencil, href: "/seller/profile/edit-shop-details" },
   { key: "location" as const, label: "Shop location", icon: MapPin, href: "/seller/profile/shop-location" },
+  { key: "team" as const, label: "Team", icon: Users, href: "/seller/profile/team" },
   { key: "preview" as const, label: "Preview as buyer", icon: Eye, href: shopPreviewHref, external: true },
   { key: "terms" as const, label: "Terms & privacy", icon: FileText, href: "/seller/profile/terms-privacy" },
 ];
@@ -97,7 +98,7 @@ export function SellerProfileDesktopShell({
 
         <main className="flex min-w-0 flex-1 flex-col gap-5 rounded-[20px] border border-ink-200 bg-white px-9 py-8">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[24px] leading-8 font-extrabold text-ink-900">{title}</h1>
+            <h1 className="text-[1.5rem] leading-8 font-extrabold text-ink-900">{title}</h1>
             <p className="text-body-sm font-medium text-ink-600">{subtitle}</p>
           </div>
           {children}
