@@ -90,11 +90,9 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
 
   const db = getDb();
   const isDiscount = input.kind === "discount";
-  const pickupUntil = new Date(input.pickupTime);
-
-  if (Number.isNaN(pickupUntil.getTime())) {
-    return { ok: false, message: "Choose a valid pick-up time." };
-  }
+  const pickupUntil = Number.isNaN(new Date(input.pickupTime).getTime())
+    ? new Date()
+    : new Date(input.pickupTime);
 
   // Upload first: a failed upload changes nothing.
   let newKey: string | null = null;
