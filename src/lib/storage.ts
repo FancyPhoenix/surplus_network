@@ -9,7 +9,8 @@
  *
  * Credentials come from the standard AWS_* variables that `neon env pull`
  * writes (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3,
- * AWS_REGION) and that Neon injects in deployed environments.
+ * AWS_REGION). They must also be set on Vercel, since Neon only injects them
+ * into Functions automatically.
  */
 
 import { randomUUID } from "node:crypto";
@@ -23,16 +24,47 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = process.env.PHOTO_BUCKET || "uploads";
+const ENDPOINT = process.env.AWS_ENDPOINT_URL_S3;
+const REGION = process.env.AWS_REGION || "auto";
+const ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID;
+const SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY;
+
 export const PHOTO_MAX_BYTES = 4 * 1024 * 1024;
 /** Signed photo URLs last this long; pages are rendered per request. */
 const URL_TTL_SECONDS = 60 * 60;
 
 export type PhotoFolder = "listings" | "shops";
 
+function missingStorageVars(): string[] {
+  return (
+    [
+      ["AWS_ENDPOINT_URL_S3", ENDPOINT],
+      ["AWS_ACCESS_KEY_ID", ACCESS_KEY_ID],
+      ["AWS_SECRET_ACCESS_KEY", SECRET_ACCESS_KEY],
+    ] as const
+  )
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+}
+
 let client: S3Client | undefined;
 function s3(): S3Client {
-  // Neon requires path-style addressing.
-  client ??= new S3Client({ forcePathStyle: true });
+  // Neon requires path-style addressing. Pass the branch endpoint, region and
+  // credentials explicitly so hosting platforms that don't inject Neon's
+  // AWS_* variables still target the right bucket.
+  client ??= new S3Client({
+    forcePathStyle: true,
+    endpoint: ENDPOINT,
+    region: REGION,
+    ...(ACCESS_KEY_ID && SECRET_ACCESS_KEY
+      ? {
+          credentials: {
+            accessKeyId: ACCESS_KEY_ID,
+            secretAccessKey: SECRET_ACCESS_KEY,
+          },
+        }
+      : {}),
+  });
   return client;
 }
 
@@ -82,6 +114,15 @@ export async function uploadPhoto(
   folder: PhotoFolder,
   shopId: string,
 ): Promise<UploadResult> {
+  const missing = missingStorageVars();
+  if (missing.length > 0) {
+    console.error(`Photo upload failed: missing ${missing.join(", ")}`);
+    return {
+      ok: false,
+      message: "Photo storage isn’t configured on this deployment. Please try again later.",
+    };
+  }
+
   if (file.size === 0 || file.size > PHOTO_MAX_BYTES) {
     return { ok: false, message: "Use a JPEG, PNG or WebP photo under 4 MB." };
   }
@@ -112,6 +153,11 @@ export async function uploadPhoto(
 /** A signed URL for a stored photo, or null for a missing or legacy value. */
 export async function photoUrl(key: string | null | undefined): Promise<string | null> {
   if (!isPhotoKey(key)) return null;
+  const missing = missingStorageVars();
+  if (missing.length > 0) {
+    console.error(`Signing photo URL failed: missing ${missing.join(", ")}`);
+    return null;
+  }
   try {
     return await getSignedUrl(s3(), new GetObjectCommand({ Bucket: BUCKET, Key: key }), {
       expiresIn: URL_TTL_SECONDS,
