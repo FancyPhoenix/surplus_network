@@ -109,7 +109,7 @@ export function stringArray(
 export function dateValue(value: unknown): Date | null {
   if (typeof value !== "string" && !(value instanceof Date)) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? new Date() : date;
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function isSellingKind(value: unknown): value is "discount" | "free" {
