@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReportForm } from "@/components/buyer/report/report-form";
-import { findFoodById, isFree, shopFor } from "@/lib/buyer/food";
+import { findReportableFoodById, isFree, shopFor } from "@/lib/buyer/food";
 import { formatKyat } from "@/lib/format";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/food/[id]/report">): Promise<Metadata> {
-  const listing = await findFoodById((await params).id);
+  const listing = await findReportableFoodById((await params).id);
   return {
     title: `${listing ? `Report ${listing.name}` : "Food not found"} | Surplus Network`,
   };
@@ -19,7 +19,7 @@ export async function generateMetadata({
 export default async function ReportPage({
   params,
 }: PageProps<"/food/[id]/report">) {
-  const listing = await findFoodById((await params).id);
+  const listing = await findReportableFoodById((await params).id);
   if (!listing) notFound();
 
   const shop = shopFor(listing);

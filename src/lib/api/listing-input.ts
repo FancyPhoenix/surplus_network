@@ -1,5 +1,5 @@
+import { parsePickupTime } from "@/lib/pickup-time";
 import {
-  dateValue,
   integerBetween,
   isSellingKind,
   nonNegativeNumber,
@@ -39,7 +39,7 @@ export function parseListingPayload(body: JsonObject): ParseResult {
     return { ok: false, error: "Quantity must be a whole number between 0 and 99." };
   }
 
-  const pickupUntil = dateValue(body.pickupUntil);
+  const pickupUntil = parsePickupTime(body.pickupUntil);
   if (!pickupUntil) {
     return { ok: false, error: "Enter a valid pick-up time." };
   }

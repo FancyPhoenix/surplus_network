@@ -10,6 +10,7 @@ import { listingImages, listings, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
 import { attachListingPhotos, listingPhotoKeys } from "@/lib/photos";
 import { deletePhotos, isPhotoKey, uploadPhoto } from "@/lib/storage";
+import { parsePickupTime } from "@/lib/pickup-time";
 import { getCurrentShopId, getCurrentShopIdForRole } from "./context";
 import {
   formatKs,
@@ -90,9 +91,7 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
 
   const db = getDb();
   const isDiscount = input.kind === "discount";
-  const pickupUntil = Number.isNaN(new Date(input.pickupTime).getTime())
-    ? new Date()
-    : new Date(input.pickupTime);
+  const pickupUntil = parsePickupTime(input.pickupTime) ?? new Date();
 
   // Upload first: a failed upload changes nothing.
   let newKey: string | null = null;
