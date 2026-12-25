@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchForm } from "@/components/buyer/search-form";
 import { ShopRow } from "@/components/buyer/shop-row";
+import { ShowMore } from "@/components/buyer/show-more";
 import {
   parseShopFilters,
   shopCategoryChips,
@@ -9,14 +10,17 @@ import {
   shopRepository,
 } from "@/lib/buyer/shops";
 import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
+import { parseShown, showMoreHref } from "@/lib/buyer/paging";
 import { getHeaderInfo } from "@/lib/buyer/profile";
 
 export const metadata: Metadata = { title: "Shops | Surplus Network" };
 
 export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
-  const filters = parseShopFilters(await searchParams);
+  const params = await searchParams;
+  const filters = parseShopFilters(params);
+  const shown = parseShown(params.show);
   const buyerCoords = await getCurrentBuyerCoordinates();
-  const shops = await shopRepository.list(filters, buyerCoords ?? undefined);
+  const { shops, hasMore } = await shopRepository.list(filters, buyerCoords ?? undefined, shown);
   const { locationLabel } = await getHeaderInfo();
   const nearest = `Nearest to ${locationLabel || "your location"} first`;
 
@@ -114,6 +118,7 @@ export default async function ShopsPage({ searchParams }: PageProps<"/shops">) {
           </Link>
         </div>
       )}
+      {hasMore && <ShowMore href={showMoreHref(shopFiltersHref(filters), shown)} />}
     </div>
   );
 }

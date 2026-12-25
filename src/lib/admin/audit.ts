@@ -9,6 +9,7 @@ export const AUDIT_ACTIONS = {
   "listing.hidden": "Hid listing",
   "listing.removed": "Removed listing",
   "listing.restored": "Restored listing",
+  "report.dismissed": "Dismissed report",
   "admin.granted": "Made admin",
   "admin.revoked": "Removed admin",
 } as const;

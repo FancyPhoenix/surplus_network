@@ -33,7 +33,7 @@ export async function PUT(req: Request) {
     .limit(1);
 
   return Response.json(
-    { ok: true, photoUrl: shop ? await shopPhotoUrl(shop) : null },
+    { ok: true, photoUrl: shop ? shopPhotoUrl(shop) : null },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
-import { and, count, eq, gt, ilike, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, sql, type SQL } from "drizzle-orm";
 import { jsonError, optionalText } from "@/lib/api/validation";
 import { attachListingPhotos } from "@/lib/photos";
 
@@ -88,7 +88,7 @@ export async function GET(req: Request) {
     );
   }
 
-  let orderBy: SQL<unknown> | typeof listingsTable.createdAt;
+  let orderBy: SQL<unknown>;
   switch (sort) {
     case "price-low":
       orderBy = (sql`${listingsTable.price} ASC NULLS LAST` as unknown) as SQL<unknown>;
@@ -98,7 +98,8 @@ export async function GET(req: Request) {
       break;
     case "nearest":
     default:
-      orderBy = listingsTable.createdAt;
+      // Newest first. This endpoint has no buyer location, so "nearest" gets the same.
+      orderBy = desc(listingsTable.createdAt);
       break;
   }
 
@@ -120,7 +121,7 @@ export async function GET(req: Request) {
 
   return Response.json(
     {
-      // photoUrl: a short-lived signed URL of the cover photo, or null.
+      // photoUrl: the address of the cover photo, or null.
       listings: await attachListingPhotos(listings.map(({ listing }) => toListingResponse(listing))),
       pagination: {
         limit,

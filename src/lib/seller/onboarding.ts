@@ -11,6 +11,7 @@
  * that does not fit their stage (for example the form for a second shop).
  */
 
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
@@ -37,8 +38,8 @@ const SIGN_IN = "/seller/sign-in";
 const REGISTER = "/seller/register-shop";
 export const SELLER_HOME = "/seller/shop-owner-home";
 
-/** Where the signed-in user is in seller onboarding. */
-export async function getSellerState(): Promise<SellerState> {
+/** Where the signed-in user is in seller onboarding. Cached per render. */
+export const getSellerState = cache(async (): Promise<SellerState> => {
   if (!(await getCurrentUserId())) return { stage: "signed-out" };
 
   const membership = await getCurrentShopMembership();
@@ -64,7 +65,7 @@ export async function getSellerState(): Promise<SellerState> {
     hasLocation: shop.latitude !== null && shop.longitude !== null,
     rejectionReason: shop.isApproved ? null : shop.rejectionReason,
   };
-}
+});
 
 /** True when the shop may post food: approved and with a location set. */
 export function canPostFood(state: SellerShopState): boolean {

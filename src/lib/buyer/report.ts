@@ -35,6 +35,9 @@ export type ReportReason = (typeof reportReasons)[number]["value"];
 
 export const REPORT_DETAILS_MAX = 500;
 
+/** Reports from this many different buyers hide a post until an admin checks it. */
+export const REPORTS_TO_HIDE = 3;
+
 export function isReportReason(value: unknown): value is ReportReason {
   return reportReasons.some((reason) => reason.value === value);
 }

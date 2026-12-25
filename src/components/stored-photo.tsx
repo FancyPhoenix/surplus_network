@@ -1,11 +1,14 @@
-import Image from "next/image";
+"use client";
 
-/**
- * A photo from object storage, filling its (relative, sized) parent.
- *
- * The src is a short-lived signed URL, different on every render, so it skips
- * the Next.js image optimizer (which could not cache it anyway).
- */
+import Image, { type ImageLoaderProps } from "next/image";
+import { photoWidthFor } from "@/lib/photo-widths";
+
+/** /api/photos resizes, so the browser downloads only the size it shows. */
+function photoLoader({ src, width }: ImageLoaderProps) {
+  return `${src}?w=${photoWidthFor(width)}`;
+}
+
+/** A photo from object storage, filling its (relative, sized) parent. */
 export function StoredPhoto({
   src,
   alt = "",
@@ -18,6 +21,6 @@ export function StoredPhoto({
   className?: string;
 }) {
   return (
-    <Image src={src} alt={alt} fill sizes={sizes} unoptimized className={`object-cover ${className}`} />
+    <Image src={src} alt={alt} fill sizes={sizes} loader={photoLoader} className={`object-cover ${className}`} />
   );
 }

@@ -96,9 +96,9 @@ export async function GET() {
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  // The database holds a storage key; callers get a short-lived signed URL.
+  // The database holds a storage key; callers get the photo's address.
   return Response.json(
-    { ...shop[0], photoUrl: await shopPhotoUrl(shop[0]) },
+    { ...shop[0], photoUrl: shopPhotoUrl(shop[0]) },
     { headers: NO_STORE },
   );
 }

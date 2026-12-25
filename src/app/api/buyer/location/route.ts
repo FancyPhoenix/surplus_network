@@ -57,7 +57,7 @@ export async function POST(req: Request) {
   if (!coords) return jsonError("Invalid latitude or longitude.");
 
   // Save coordinates immediately. The area label is best-effort display data;
-  // getHeaderInfo() fills it in lazily so a slow geocoder can't stall saving.
+  // the next page view looks it up after responding, so a slow geocoder stalls nothing.
   const db = getDb();
   const updated = await db
     .update(profiles)

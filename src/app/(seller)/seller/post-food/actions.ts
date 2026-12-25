@@ -1,12 +1,16 @@
 "use server";
 
 import {
+  combineAllergens,
   isAllergen,
   isFoodPhoto,
+  OTHER_ALLERGENS_MAX,
   parseKs,
   postFood,
+  postFoodDemo,
   type PostFoodState,
 } from "@/lib/seller/post-food";
+import { readPickupTime } from "@/lib/time";
 import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 
 function fieldError(
@@ -50,15 +54,18 @@ export async function submitPostFood(
     return fieldError("quantity", "Enter how many are available.");
   }
 
-  const pickupTime = String(formData.get("pickupTime") ?? "").trim();
-  if (!pickupTime) return fieldError("pickupTime", "Choose when buyers must pick up.");
+  const pickup = readPickupTime(formData.get("pickupTime"));
+  if (!pickup.ok) return fieldError("pickupTime", pickup.message);
 
-  const allergens = formData.getAll("allergens").filter(isAllergen);
+  const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
+  if (otherAllergens.length > OTHER_ALLERGENS_MAX) {
+    return fieldError("allergens", `Keep other allergens under ${OTHER_ALLERGENS_MAX} characters.`);
+  }
+  const allergens = combineAllergens(formData.getAll("allergens").filter(isAllergen), otherAllergens);
   if (allergens.length === 0) {
     return fieldError("allergens", "Choose allergens or select “None known”.");
   }
 
-  const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
 
   if (!(await getCurrentShopId())) {
@@ -74,11 +81,10 @@ export async function submitPostFood(
     name,
     photo: photoFile,
     quantity,
-    quantityLabel: kind === "free" ? "Loaves available" : "Boxes available",
-    pickupTime,
+    quantityLabel: postFoodDemo[kind].quantityLabel,
+    pickupUntil: pickup.date,
     allergens,
     ...(kind === "discount" ? { normalPrice, yourPrice } : { safeToEat: true }),
-    ...(otherAllergens ? { otherAllergens } : {}),
     ...(description ? { description } : {}),
   });
 

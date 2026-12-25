@@ -51,8 +51,8 @@ export async function GET(
       category: shop[0].category,
       approved: shop[0].isApproved,
       address: shop[0].address,
-      // Short-lived signed URLs (or null) for the shop and each listing's cover photo.
-      photoUrl: await shopPhotoUrl(shop[0]),
+      // Photo addresses (or null) for the shop and each listing's cover photo.
+      photoUrl: shopPhotoUrl(shop[0]),
       listings: await attachListingPhotos(shopListings),
     },
     { headers: { "Cache-Control": "no-store" } },

@@ -17,13 +17,15 @@ export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-const ACTIONS = ["hide", "remove", "restore"] as const;
+/** "dismiss" closes a mistaken report and never changes the listing. */
+const ACTIONS = ["hide", "remove", "restore", "dismiss"] as const;
 type ResolveAction = (typeof ACTIONS)[number];
 
 const AUDIT_ACTION: Record<ResolveAction, AuditAction> = {
   hide: "listing.hidden",
   remove: "listing.removed",
   restore: "listing.restored",
+  dismiss: "report.dismissed",
 };
 
 function isResolveAction(value: unknown): value is ResolveAction {
@@ -43,7 +45,7 @@ export async function POST(
   const body = await readJsonObject(req);
   const action = body?.action ?? "restore";
   if (!isResolveAction(action)) {
-    return jsonError("Action must be 'hide', 'remove' or 'restore'.");
+    return jsonError("Action must be 'hide', 'remove', 'restore' or 'dismiss'.");
   }
 
   const db = getDb();
@@ -52,6 +54,7 @@ export async function POST(
       listingId: reports.listingId,
       reason: reports.reason,
       listingName: listings.name,
+      listingStatus: listings.status,
       shopName: shops.name,
     })
     .from(reports)
@@ -61,6 +64,12 @@ export async function POST(
     .limit(1);
 
   if (!report) return jsonError("Report not found", 404);
+
+  // The admin's page may be out of date: newer reports can have hidden the
+  // listing since, and then they need to restore, hide or remove it.
+  if (action === "dismiss" && report.listingStatus === "archived") {
+    return jsonError("This listing is now hidden. Reload the page to review it.", 409);
+  }
 
   const { listingId } = report;
   const log = (tx: Parameters<typeof logAdminAction>[0], details: string) =>
@@ -103,7 +112,7 @@ export async function POST(
         .update(listings)
         .set({ status: "archived" })
         .where(eq(listings.id, listingId));
-    } else {
+    } else if (action === "restore") {
       // Restore only undoes a hide: a sold-out, reserved or expired listing
       // keeps its status, and a hidden one with no stock left stays hidden.
       const restored = await tx

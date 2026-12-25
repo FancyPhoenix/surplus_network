@@ -1,6 +1,7 @@
 import { House, Plus, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import type { PostFoodDraft } from "@/lib/seller/form-shared";
 import { PostFoodForm } from "./post-food-form";
 
 const focusClasses =
@@ -10,9 +11,12 @@ const focusClasses =
 export function PostFood({
   shopName,
   approvalLabel,
+  draft,
 }: {
   shopName: string;
   approvalLabel: string;
+  /** Details copied from an old post; null for a blank form. */
+  draft: PostFoodDraft | null;
 }) {
   return (
     <div className="min-h-screen bg-ink-100">
@@ -85,7 +89,7 @@ export function PostFood({
         </div>
 
         <div className="mt-4 bg-white lg:mt-6 lg:rounded-dialog lg:border lg:border-ink-200 lg:p-8">
-          <PostFoodForm />
+          <PostFoodForm draft={draft} />
         </div>
       </main>
     </div>

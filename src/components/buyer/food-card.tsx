@@ -68,11 +68,13 @@ export function FoodCard({ listing }: { listing: FoodListing }) {
               className="size-3.25 shrink-0 text-brand-600"
             />
           </p>
-          <p className="flex shrink-0 items-center gap-0.75 text-caption font-bold text-brand-700">
-            <MapPin aria-hidden="true" className="size-3" />
-            {formatDistance(listing.distanceMeters)}
-            <span className="sr-only"> away</span>
-          </p>
+          {listing.distanceMeters !== null && (
+            <p className="flex shrink-0 items-center gap-0.75 text-caption font-bold text-brand-700">
+              <MapPin aria-hidden="true" className="size-3" />
+              {formatDistance(listing.distanceMeters)}
+              <span className="sr-only"> away</span>
+            </p>
+          )}
         </div>
 
         <h3 className="text-body-lg font-bold text-ink-900">

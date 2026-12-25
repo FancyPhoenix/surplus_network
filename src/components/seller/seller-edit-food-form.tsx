@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useState, type ReactNode } from "react";
 import {
   deleteFoodListingAction,
   submitFoodEdit,
@@ -12,6 +12,7 @@ import {
   FOOD_PHOTO_ACCEPT,
   formatKs,
   initialEditFoodState,
+  OTHER_ALLERGENS_MAX,
   postFoodDemo,
   type AllergenSlug,
   type EditFoodState,
@@ -119,6 +120,13 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
 
       <form
         action={formAction}
+        onSubmit={(event) => {
+          // Submitting by hand skips React's form reset, which would drop the
+          // chosen photo whenever another field has an error.
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          startTransition(() => formAction(data));
+        }}
         noValidate
         className="flex flex-col gap-[18px] pb-[calc(150px+env(safe-area-inset-bottom))] lg:pb-0"
       >
@@ -396,7 +404,7 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
             <input
               id="edit-pickup-time"
               name="pickupTime"
-              type="text"
+              type="datetime-local"
               value={pickupTime}
               onChange={(event) => setPickupTime(event.target.value)}
               aria-invalid={Boolean(errorFor("pickupTime")) || undefined}
@@ -405,7 +413,7 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
             />
           </div>
           <p className="text-micro font-medium text-ink-400">
-            The item disappears from the app at this time.
+            Myanmar time. The item disappears from the app at this time.
           </p>
           {errorFor("pickupTime") && (
             <FieldError id="edit-pickup-time-error">{errorFor("pickupTime")}</FieldError>
@@ -447,9 +455,10 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
             id="edit-other-allergens"
             name="otherAllergens"
             type="text"
+            maxLength={OTHER_ALLERGENS_MAX}
             value={otherAllergens}
             onChange={(event) => setOtherAllergens(event.target.value)}
-            placeholder="Other allergens (optional)"
+            placeholder="Other allergens, separated by commas (optional)"
             className={`${inputClasses} placeholder:text-ink-400 ${
               errorFor("allergens") ? "border-danger-500" : "border-ink-200"
             }`}

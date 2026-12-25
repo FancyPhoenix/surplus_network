@@ -1,4 +1,4 @@
-import { Ban, CircleCheck, EyeOff, RotateCcw, ShieldCheck, ShieldMinus, Trash2, type LucideIcon } from "lucide-react";
+import { Ban, CircleCheck, FlagOff, EyeOff, RotateCcw, ShieldCheck, ShieldMinus, Trash2, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { AdminsOnly } from "@/components/admin/admins-only";
 import { listAuditEntries, type AuditAction, type AuditEntry } from "@/lib/admin/audit";
@@ -13,6 +13,7 @@ const ICONS: Record<AuditAction, { icon: LucideIcon; tone: string }> = {
   "listing.hidden": { icon: EyeOff, tone: "bg-warn-100 text-warn-700" },
   "listing.removed": { icon: Trash2, tone: "bg-danger-100 text-danger-600" },
   "listing.restored": { icon: RotateCcw, tone: "bg-brand-100 text-brand-700" },
+  "report.dismissed": { icon: FlagOff, tone: "bg-ink-100 text-ink-600" },
   "admin.granted": { icon: ShieldCheck, tone: "bg-brand-100 text-brand-700" },
   "admin.revoked": { icon: ShieldMinus, tone: "bg-ink-100 text-ink-600" },
 };

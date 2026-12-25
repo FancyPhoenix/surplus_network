@@ -4,19 +4,22 @@
  * Client-safe contracts live in `form-shared.ts`.
  */
 
+import { cache } from "react";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listingImages, listings, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
 import { attachListingPhotos, listingPhotoKeys } from "@/lib/photos";
+import { isOnOffer } from "@/lib/listing";
+import { toPickupInput } from "@/lib/time";
 import { deletePhotos, isPhotoKey, uploadPhoto } from "@/lib/storage";
-import { parsePickupTime } from "@/lib/pickup-time";
 import { getCurrentShopId, getCurrentShopIdForRole } from "./context";
 import {
   formatKs,
   postFoodDemo,
-  type AllergenSlug,
+  splitAllergens,
   type EditFoodInput,
+  type PostFoodDraft,
   type SellerEditFood,
   type SellingType,
 } from "./form-shared";
@@ -25,8 +28,8 @@ export * from "./form-shared";
 
 type EditFoodResult = { ok: true } | { ok: false; message: string };
 
-/** One listing, shaped for the "Edit food" form. */
-export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood | null> {
+/** One listing, shaped for the "Edit food" form. Cached per render. */
+export const getSellerFoodForEdit = cache(async (id: string): Promise<SellerEditFood | null> => {
   if (!isUuid(id)) return null;
 
   const shopId = await getCurrentShopId();
@@ -51,13 +54,14 @@ export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood |
   const kind = listing.kind as SellingType;
   const isDiscount = kind === "discount";
   const quantity = Number(listing.quantityLeft);
+  const allergens = splitAllergens(listing.allergens ?? []);
   const [withPhoto] = await attachListingPhotos([{ id: listing.id, shopId: listing.shopId }]);
 
   return {
     id: listing.id,
     photoUrl: withPhoto.photoUrl,
     shopName: shop[0]?.name ?? "",
-    approvalLabel: listing.status === "available" ? "Live" : "Ended",
+    approvalLabel: isOnOffer(listing) ? "Live" : "Ended",
     statusLine: `${quantity} left`,
     name: listing.name,
     kind,
@@ -65,16 +69,42 @@ export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood |
     yourPrice: isDiscount && listing.price ? formatKs(listing.price) : "",
     quantity,
     quantityLabel: postFoodDemo[kind].quantityLabel,
-    pickupTime: new Date(listing.pickupUntil).toLocaleString([], {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    allergens: (listing.allergens ?? []) as AllergenSlug[],
-    otherAllergens: "",
+    pickupTime: toPickupInput(new Date(listing.pickupUntil)),
+    allergens: allergens.chips,
+    otherAllergens: allergens.other,
     description: listing.description ?? "",
     safeToEat: !isDiscount && listing.safeToEat,
+  };
+});
+
+/**
+ * An old post's details, to start a new one with ("Post again"). The photo,
+ * pick-up time and food-safety confirmation are left out: they describe
+ * today's food, so the seller gives them again.
+ */
+export async function getPostAgainDraft(id: unknown): Promise<PostFoodDraft | null> {
+  if (!isUuid(id)) return null;
+  const shopId = await getCurrentShopId();
+  if (!shopId) return null;
+
+  const [listing] = await getDb()
+    .select()
+    .from(listings)
+    .where(and(eq(listings.id, id), eq(listings.shopId, shopId)))
+    .limit(1);
+  if (!listing) return null;
+
+  const { chips, other } = splitAllergens(listing.allergens ?? []);
+  return {
+    kind: listing.kind,
+    name: listing.name,
+    normalPrice: listing.originalPrice ? formatKs(listing.originalPrice) : "",
+    yourPrice: listing.price ? formatKs(listing.price) : "",
+    // A sold-out post has 0 left; start from the amount first posted.
+    quantity: Math.max(1, listing.quantityAvailable),
+    allergens: chips,
+    otherAllergens: other,
+    description: listing.description ?? "",
   };
 }
 
@@ -91,7 +121,6 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
 
   const db = getDb();
   const isDiscount = input.kind === "discount";
-  const pickupUntil = parsePickupTime(input.pickupTime) ?? new Date();
 
   // Upload first: a failed upload changes nothing.
   let newKey: string | null = null;
@@ -114,7 +143,7 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
           originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,
           quantityAvailable: input.quantity,
           quantityLeft: input.quantity,
-          pickupUntil,
+          pickupUntil: input.pickupUntil,
           allergens: input.allergens,
           description: input.description ?? null,
           safeToEat: !isDiscount ? (input.safeToEat ?? false) : false,

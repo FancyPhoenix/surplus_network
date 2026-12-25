@@ -3,13 +3,16 @@
 import { redirect } from "next/navigation";
 import {
   deleteFoodListing,
+  combineAllergens,
   isAllergen,
   isFoodPhoto,
+  OTHER_ALLERGENS_MAX,
   parseKs,
   postFoodDemo,
   saveFoodEdit,
   type EditFoodState,
 } from "@/lib/seller/edit-food";
+import { readPickupTime } from "@/lib/time";
 
 function fieldError(
   field: NonNullable<EditFoodState["field"]>,
@@ -52,15 +55,18 @@ export async function submitFoodEdit(
     return fieldError("quantity", "Enter how many are available.");
   }
 
-  const pickupTime = String(formData.get("pickupTime") ?? "").trim();
-  if (!pickupTime) return fieldError("pickupTime", "Choose when buyers must pick up.");
+  const pickup = readPickupTime(formData.get("pickupTime"));
+  if (!pickup.ok) return fieldError("pickupTime", pickup.message);
 
-  const allergens = formData.getAll("allergens").filter(isAllergen);
+  const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
+  if (otherAllergens.length > OTHER_ALLERGENS_MAX) {
+    return fieldError("allergens", `Keep other allergens under ${OTHER_ALLERGENS_MAX} characters.`);
+  }
+  const allergens = combineAllergens(formData.getAll("allergens").filter(isAllergen), otherAllergens);
   if (allergens.length === 0) {
     return fieldError("allergens", "Choose allergens or select “None known”.");
   }
 
-  const otherAllergens = String(formData.get("otherAllergens") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
 
   const result = await saveFoodEdit({
@@ -71,9 +77,8 @@ export async function submitFoodEdit(
     ...(kind === "discount" ? { normalPrice, yourPrice } : { safeToEat: true }),
     quantity,
     quantityLabel: postFoodDemo[kind].quantityLabel,
-    pickupTime,
+    pickupUntil: pickup.date,
     allergens,
-    ...(otherAllergens ? { otherAllergens } : {}),
     ...(description ? { description } : {}),
   });
 

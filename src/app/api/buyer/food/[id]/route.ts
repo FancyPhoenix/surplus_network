@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { listings, shops } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,8 @@ export async function GET(
       and(
         eq(listings.id, id),
         eq(listings.status, "available"),
+        gt(listings.quantityLeft, 0),
+        gt(listings.pickupUntil, sql`now()`),
         eq(shops.isApproved, true),
       ),
     )

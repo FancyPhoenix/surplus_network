@@ -5,13 +5,22 @@
  * Implementation now reads from the database via Drizzle; demo data is gone.
  */
 
+import { cache } from "react";
 import { formatDistance } from "@/lib/format";
 import { isUuid } from "@/lib/api/validation";
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { eq, and, ilike, count, sql, type SQL, gt } from "drizzle-orm";
-import { categoryLabel, getListingsForShop, type FoodListingWithShop } from "./food";
+import { eq, and, asc, ilike, inArray, count, sql, type SQL, gt } from "drizzle-orm";
+import {
+  categoryLabel,
+  foodCategories,
+  getListingsForShop,
+  type FoodListingWithShop,
+} from "./food";
 import { shopPhotoUrl } from "@/lib/photos";
+import { distanceToShop, nearestFirst } from "./distance";
+import { PAGE_SIZE } from "./paging";
+import { isCurrentShop } from "@/lib/seller/context";
 
 export type ShopCategoryFilter = string | "all";
 
@@ -25,11 +34,12 @@ export type ShopSummary = {
   name: string;
   category: string;
   categoryLabel: string;
-  distanceMeters: number;
-  distance: string;
+  /** Null when the buyer's or the shop's location isn't known. */
+  distanceMeters: number | null;
+  distance: string | null;
   availableCount: number;
   approved: boolean;
-  /** Short-lived signed URL of the shop photo; null shows the placeholder. */
+  /** Address of the shop photo; null shows the placeholder. */
   photoUrl: string | null;
 };
 
@@ -40,9 +50,10 @@ export type ShopProfileData = {
   approved: boolean;
   mealsRescued: number;
   address: string;
-  distance: string;
+  /** Null when the buyer's or the shop's location isn't known. */
+  distance: string | null;
   listings: FoodListingWithShop[];
-  /** Short-lived signed URL of the shop photo; null shows the placeholder. */
+  /** Address of the shop photo; null shows the placeholder. */
   photoUrl: string | null;
 };
 
@@ -77,44 +88,30 @@ export const shopCategoryChips: {
   label: string;
 }[] = [
   { slug: "all", label: "All" },
-  { slug: "bakery", label: "Bakery" },
-  { slug: "restaurant", label: "Restaurant" },
-  { slug: "grocery", label: "Grocery" },
-  { slug: "tea-shop", label: "Tea shop" },
-  { slug: "cake-shop", label: "Cake shop" },
-  { slug: "other", label: "Other" },
+  ...foodCategories,
 ];
 
-function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
-
 function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean; latitude: string | null; longitude: string | null }, availableCount: number, photoUrl: string | null, buyerCoords?: { latitude: number; longitude: number }): ShopSummary {
-  let distanceMeters = 0;
-  if (buyerCoords && shop.latitude !== null && shop.longitude !== null) {
-    distanceMeters = haversineMeters(buyerCoords.latitude, buyerCoords.longitude, Number(shop.latitude), Number(shop.longitude));
-  }
+  const distanceMeters = distanceToShop(buyerCoords, shop);
   return {
     id: shop.id,
     name: shop.name,
     category: shop.category,
     categoryLabel: categoryLabel(shop.category),
     distanceMeters,
-    distance: formatDistance(distanceMeters),
+    distance: distanceMeters === null ? null : formatDistance(distanceMeters),
     availableCount,
     approved: shop.isApproved,
     photoUrl,
   };
 }
 
-async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: { latitude: number; longitude: number }): Promise<ShopSummary[]> {
+/** Nearest first (by name without a location, and for ties), at most `limit`. */
+async function listShopsFromDb(
+  { query, category }: ShopFilters,
+  buyerCoords: { latitude: number; longitude: number } | undefined,
+  limit: number,
+): Promise<{ shops: ShopSummary[]; hasMore: boolean }> {
   const db = getDb();
 
   const conditions: SQL[] = [eq(shops.isActive, true), eq(shops.isApproved, true)];
@@ -127,7 +124,8 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
     conditions.push(ilike(shops.name, `%${query}%`));
   }
 
-  const allShops = await db
+  // One extra row tells whether there are more.
+  const found = await db
     .select({
       id: shops.id,
       name: shops.name,
@@ -138,7 +136,11 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
       photoUrl: shops.photoUrl,
     })
     .from(shops)
-    .where(and(...conditions));
+    .where(and(...conditions))
+    .orderBy(...(buyerCoords ? [nearestFirst(buyerCoords)] : []), asc(shops.name), asc(shops.id))
+    .limit(limit + 1);
+  const page = found.slice(0, limit);
+  if (page.length === 0) return { shops: [], hasMore: false };
 
   const listingsPerShop = await db
     .select({
@@ -146,7 +148,14 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
       count: count(),
     })
     .from(listings)
-    .where(and(eq(listings.status, "available"), sql`${listings.quantityLeft} > 0`, gt(listings.pickupUntil, sql`now()`)))
+    .where(
+      and(
+        inArray(listings.shopId, page.map((shop) => shop.id)),
+        eq(listings.status, "available"),
+        gt(listings.quantityLeft, 0),
+        gt(listings.pickupUntil, sql`now()`),
+      ),
+    )
     .groupBy(listings.shopId);
 
   const countsMap = new Map<string, number>();
@@ -154,15 +163,16 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
     countsMap.set(row.shopId, Number(row.count));
   }
 
-  const summaries = await Promise.all(
-    allShops.map(async (shop) =>
-      toShopSummary(shop, countsMap.get(shop.id) ?? 0, await shopPhotoUrl(shop), buyerCoords),
+  return {
+    shops: page.map((shop) =>
+      toShopSummary(shop, countsMap.get(shop.id) ?? 0, shopPhotoUrl(shop), buyerCoords),
     ),
-  );
-  return summaries.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    hasMore: found.length > limit,
+  };
 }
 
-async function getShopProfileFromDb(
+/** Cached per render, so the page and its title share one read. */
+const getShopProfileFromDb = cache(async function getShopProfileFromDb(
   shopId: string,
   buyerCoords?: { latitude: number; longitude: number },
 ): Promise<ShopProfileData | undefined> {
@@ -186,22 +196,12 @@ async function getShopProfileFromDb(
     .limit(1);
 
   if (shop.length === 0) return undefined;
+  // Until it is approved, only the shop's own team can preview its page.
+  if (!shop[0].isApproved && !(await isCurrentShop(shop[0].id))) return undefined;
 
   const shopListings = await getListingsForShop(shopId, buyerCoords);
 
-  let distanceMeters = 0;
-  if (
-    buyerCoords &&
-    shop[0].latitude !== null &&
-    shop[0].longitude !== null
-  ) {
-    distanceMeters = haversineMeters(
-      buyerCoords.latitude,
-      buyerCoords.longitude,
-      Number(shop[0].latitude),
-      Number(shop[0].longitude),
-    );
-  }
+  const distanceMeters = distanceToShop(buyerCoords, shop[0]);
 
   return {
     id: shop[0].id,
@@ -210,16 +210,20 @@ async function getShopProfileFromDb(
     approved: shop[0].isApproved,
     mealsRescued: 0,
     address: shop[0].address,
-    distance: formatDistance(distanceMeters),
+    distance: distanceMeters === null ? null : formatDistance(distanceMeters),
     listings: shopListings,
-    photoUrl: await shopPhotoUrl(shop[0]),
+    photoUrl: shopPhotoUrl(shop[0]),
   };
-}
+});
 
 /** The only shop data source used by buyer pages. */
 export const shopRepository = {
-  async list(filters: ShopFilters = { query: "", category: "all" }, buyerCoords?: { latitude: number; longitude: number }) {
-    return listShopsFromDb(filters, buyerCoords);
+  async list(
+    filters: ShopFilters = { query: "", category: "all" },
+    buyerCoords?: { latitude: number; longitude: number },
+    limit = PAGE_SIZE,
+  ) {
+    return listShopsFromDb(filters, buyerCoords, limit);
   },
   async getProfile(shopId: string, buyerCoords?: { latitude: number; longitude: number }) {
     return getShopProfileFromDb(shopId, buyerCoords);

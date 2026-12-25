@@ -183,7 +183,12 @@ export const listings = pgTable(
     description: text("description"),
     safeToEat: boolean("safe_to_eat").notNull().default(false),
     soldOutAt: timestamp("sold_out_at", { withTimezone: true }),
-    ...timestamps,
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    // Set on every update, because buyers and sellers see "Updated 5 min ago".
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     check("listings_price_non_negative", sql`${t.price} >= 0`),
