@@ -38,10 +38,18 @@ export function SignInForm({ role }: { role: SignInRole }) {
     setPending(true);
     try {
       const { error: err } = await authClient.emailOtp.sendVerificationOtp({ email: normalized, type: "sign-in" });
-      if (err) return setError({ message: err.message || "Could not send code." });
+      if (err) {
+        const status = (err as { status?: number }).status;
+        const msg =
+          status === 503
+            ? "Sign-in isn’t configured on this deployment. Please try again later."
+            : err.message || "Could not send code. Please try again.";
+        return setError({ message: msg });
+      }
       setSent(true);
-    } catch {
-      setError({ message: "Could not send code. Please try again." });
+    } catch (e) {
+      const message = e instanceof Error && e.message ? e.message : "Could not send code. Please try again.";
+      setError({ message });
     } finally {
       setPending(false);
     }
@@ -55,12 +63,20 @@ export function SignInForm({ role }: { role: SignInRole }) {
     setPending(true);
     try {
       const { error: err } = await authClient.signIn.emailOtp({ email: email.trim().toLowerCase(), otp: code });
-      if (err) return setError({ message: err.message || "Invalid or expired code." });
+      if (err) {
+        const status = (err as { status?: number }).status;
+        return setError({
+          message:
+            status === 503
+              ? "Sign-in isn’t configured on this deployment. Please try again later."
+              : err.message || "Invalid or expired code.",
+        });
+      }
       const returnTo = safeReturnPath(new URLSearchParams(window.location.search).get("next"));
       router.push(returnTo ?? destination);
       router.refresh();
-    } catch {
-      setError({ message: "Sign-in failed. Please try again." });
+    } catch (e) {
+      setError({ message: e instanceof Error && e.message ? e.message : "Sign-in failed. Please try again." });
     } finally {
       setPending(false);
     }
