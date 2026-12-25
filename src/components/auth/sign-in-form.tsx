@@ -193,7 +193,21 @@ export function SignInForm({ role }: { role: SignInRole }) {
         We’ll email you a 6-digit code. No password needed.
       </p>
       <p className="text-center text-micro font-medium text-ink-400">
-        By continuing, you agree to the Terms and Privacy Policy.
+        By continuing, you agree to the{" "}
+        <Link
+          href={role === "seller" ? "/terms#shops" : "/terms#buyers"}
+          className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
+        >
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link
+          href={role === "seller" ? "/terms#shops" : "/terms#buyers"}
+          className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
+        >
+          Privacy Policy
+        </Link>
+        .
       </p>
     </div>
   );

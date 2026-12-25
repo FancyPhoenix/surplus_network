@@ -168,6 +168,16 @@ function Intro({ inviteCount, onStart }: { inviteCount: number; onStart: () => v
         <p className="text-center text-micro font-medium text-ink-400">
           Free to join · You can change details later
         </p>
+        <p className="text-center text-micro font-medium text-ink-400">
+          By registering, you agree to the{" "}
+          <Link
+            href="/terms#shops"
+            className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
+          >
+            Shop Terms & Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
     </div>
   );

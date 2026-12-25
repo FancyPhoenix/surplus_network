@@ -4,6 +4,7 @@ import { shops } from "@/db/schema";
 import { getCurrentShopId } from "./context";
 import { getSellerProfile, type SellerProfile } from "./profile";
 import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
+import { getTermsFor } from "@/lib/terms";
 
 export type SellerShopLocation = {
   shopName: string;
@@ -77,32 +78,12 @@ export async function getSellerShopLocation(): Promise<SellerShopLocation> {
 
 export async function getSellerTerms(): Promise<SellerTerms> {
   const profile = await getSellerProfile();
+  const terms = getTermsFor("shops");
   return {
     shopName: profile.shopName,
     approvalLabel: profile.approvalLabel.replace(" shop", ""),
-    lastUpdatedLabel: `Last updated: ${new Date().toLocaleDateString("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    })}`,
-    sections: [
-      {
-        title: "Using the app",
-        body: "Shops post food; buyers collect and pay at the shop. We don't sell food or take payments.",
-      },
-      {
-        title: "Food safety",
-        body: "Shops are responsible for the food they post, including allergen notes and the safety of free food.",
-      },
-      {
-        title: "Your data",
-        body: "We store your email and use your location only to sort food by distance.",
-      },
-      {
-        title: "Reports",
-        body: "False or abusive reports may lead to your account being limited.",
-      },
-    ],
+    lastUpdatedLabel: terms.lastUpdatedLabel,
+    sections: terms.sections,
     note: "By registering a shop you agree to these terms and the privacy policy.",
   };
 }

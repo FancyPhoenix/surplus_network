@@ -39,7 +39,7 @@ function settingsRowsFor(buyer: BuyerProfile): SettingsRow[] {
     { label: "Display name", icon: UserRound, value: buyer.name || "Not set", href: "/profile/name" },
     { label: "Location", icon: MapPin, value: buyer.hasLocation ? buyer.locationLabel || "Saved" : "Not set", href: "/profile/location" },
     { label: "How it works", icon: CircleQuestionMark, href: "/profile/how-it-works" },
-    { label: "Terms & privacy", icon: FileText, href: null },
+    { label: "Terms & privacy", icon: FileText, href: "/terms#buyers" },
   ];
 }
 
