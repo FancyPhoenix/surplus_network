@@ -8,6 +8,7 @@
 import { getDb } from "@/db";
 import { listingImages, listings, shops } from "@/db/schema";
 import { deletePhotos, uploadPhoto } from "@/lib/storage";
+import { parsePickupTime } from "@/lib/pickup-time";
 import { eq } from "drizzle-orm";
 import type { PostFoodInput } from "./form-shared";
 
@@ -32,9 +33,7 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
   }
 
   const isDiscount = input.kind === "discount";
-  const pickupUntil = Number.isNaN(new Date(input.pickupTime).getTime())
-    ? new Date()
-    : new Date(input.pickupTime);
+  const pickupUntil = parsePickupTime(input.pickupTime) ?? new Date();
 
   const upload = await uploadPhoto(input.photo, "listings", input.shopId);
   if (!upload.ok) return { ok: false, message: upload.message };

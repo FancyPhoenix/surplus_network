@@ -256,8 +256,12 @@ export async function findFoodById(
   return food;
 }
 
-/** Looks up a listing for the sold-out screen, regardless of availability. */
-export async function findSoldOutFoodById(
+/**
+ * Looks up a listing regardless of availability (sold out or past pick-up time).
+ * Used by the sold-out detail screen and by the report screen, since buyers can
+ * still report a problem with a post that is no longer available.
+ */
+export async function findReportableFoodById(
   id: string,
   buyerCoords?: { latitude: number; longitude: number },
 ): Promise<FoodListingWithShop | null> {
@@ -276,6 +280,14 @@ export async function findSoldOutFoodById(
   if (listing.status === "archived" || !shop.isApproved) return null;
   const [food] = await attachListingPhotos([toFoodListing(listing, shop, buyerCoords)]);
   return food;
+}
+
+/** Looks up a listing for the sold-out screen, regardless of availability. */
+export function findSoldOutFoodById(
+  id: string,
+  buyerCoords?: { latitude: number; longitude: number },
+): Promise<FoodListingWithShop | null> {
+  return findReportableFoodById(id, buyerCoords);
 }
 
 /** Other food still available, nearest first, for the sold-out screen. */

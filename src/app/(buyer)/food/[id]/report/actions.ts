@@ -1,6 +1,6 @@
 "use server";
 
-import { findFoodById } from "@/lib/buyer/food";
+import { findReportableFoodById } from "@/lib/buyer/food";
 import { getDb } from "@/db";
 import { reports } from "@/db/schema";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
@@ -18,7 +18,7 @@ export async function submitReport(
   _previous: ReportState,
   formData: FormData,
 ): Promise<ReportState> {
-  const listing = await findFoodById(foodId);
+  const listing = await findReportableFoodById(foodId);
   if (!listing) {
     return { status: "error", message: "This post no longer exists." };
   }
