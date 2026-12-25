@@ -38,7 +38,9 @@ export function ShopApprovals() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [checks, setChecks] = useState([true, true, false]);
-  const [rejecting, setRejecting] = useState(false);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [approveSubmitting, setApproveSubmitting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [ownerMessage, setOwnerMessage] = useState("");
   const [message, setMessage] = useState("");
@@ -83,8 +85,10 @@ export function ShopApprovals() {
   }, []);
 
   async function approveShop() {
-    if (!selectedShop) return;
+    if (!selectedShop || approveSubmitting) return;
 
+    setApproveSubmitting(true);
+    setError(null);
     try {
       const res = await fetch(`/api/admin/shops/${selectedShop.id}/approve`, {
         method: "PATCH",
@@ -95,19 +99,23 @@ export function ShopApprovals() {
         throw new Error(body.error ?? "Failed to approve shop.");
       }
       setMessage(`${selectedShop.name} approved.`);
-      setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
-      setSelectedId((current) => {
-        const next = shops.find((shop) => shop.id !== current);
-        return next?.id ?? "";
+      setShops((current) => {
+        const next = current.filter((shop) => shop.id !== selectedShop.id);
+        setSelectedId((id) => (id === selectedShop.id ? (next[0]?.id ?? "") : id));
+        return next;
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to approve shop.");
+    } finally {
+      setApproveSubmitting(false);
     }
   }
 
   async function rejectShop() {
-    if (!selectedShop || (!rejecting && !rejectionReason)) return;
+    if (!selectedShop || !rejectionReason || rejectSubmitting) return;
 
+    setRejectSubmitting(true);
+    setError(null);
     try {
       const res = await fetch(`/api/admin/shops/${selectedShop.id}/reject`, {
         method: "POST",
@@ -122,27 +130,30 @@ export function ShopApprovals() {
         throw new Error(body.error ?? "Failed to reject shop.");
       }
       setMessage(`${selectedShop.name} rejected.`);
-      setShops((current) => current.filter((shop) => shop.id !== selectedShop.id));
-      setSelectedId((current) => {
-        const next = shops.find((shop) => shop.id !== current);
-        return next?.id ?? "";
+      setShops((current) => {
+        const next = current.filter((shop) => shop.id !== selectedShop.id);
+        setSelectedId((id) => (id === selectedShop.id ? (next[0]?.id ?? "") : id));
+        return next;
       });
-      setRejecting(false);
+      setRejectDialogOpen(false);
       setRejectionReason("");
       setOwnerMessage("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to reject shop.");
+    } finally {
+      setRejectSubmitting(false);
     }
   }
 
   function openRejectDialog() {
     setRejectionReason("");
     setOwnerMessage("");
-    setRejecting(true);
+    setRejectDialogOpen(true);
   }
 
   function closeRejectDialog() {
-    setRejecting(false);
+    if (rejectSubmitting) return;
+    setRejectDialogOpen(false);
     setRejectionReason("");
     setOwnerMessage("");
   }
@@ -188,7 +199,7 @@ export function ShopApprovals() {
                         setSelectedId(shop.id);
                         setChecks([true, true, false]);
                         setMessage("");
-                        setError("");
+                        setError(null);
                       }}
                       className="flex min-h-[78px] w-full items-center gap-3 rounded-card border border-ink-200 bg-white p-3 text-left shadow-card transition-colors hover:border-brand-500 aria-pressed:border-2 aria-pressed:border-brand-600"
                     >
@@ -248,7 +259,7 @@ export function ShopApprovals() {
               <div className="flex gap-2">
                 <button
                   type="button"
-                  disabled={rejecting}
+                  disabled={approveSubmitting || rejectSubmitting}
                   onClick={openRejectDialog}
                   className="h-10 rounded-btn border border-danger-500 bg-white px-4 text-body-sm font-bold text-danger-600 hover:bg-danger-100 disabled:opacity-60"
                 >
@@ -256,11 +267,11 @@ export function ShopApprovals() {
                 </button>
                 <button
                   type="button"
-                  disabled={rejecting}
+                  disabled={approveSubmitting || rejectSubmitting}
                   onClick={approveShop}
                   className="h-10 rounded-btn bg-brand-600 px-4 text-body-sm font-bold text-white hover:bg-brand-700 disabled:opacity-60"
                 >
-                  Approve shop
+                  {approveSubmitting ? "Approving…" : "Approve shop"}
                 </button>
               </div>
             </div>
@@ -361,7 +372,7 @@ export function ShopApprovals() {
         </p>
       )}
 
-      {rejecting && selectedShop && (
+      {rejectDialogOpen && selectedShop && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4"
           role="presentation"
@@ -385,7 +396,8 @@ export function ShopApprovals() {
                 type="button"
                 aria-label="Close rejection dialog"
                 onClick={closeRejectDialog}
-                className="flex size-9 items-center justify-center rounded-xl text-ink-600 hover:bg-ink-100"
+                disabled={rejectSubmitting}
+                className="flex size-9 items-center justify-center rounded-xl text-ink-600 hover:bg-ink-100 disabled:opacity-50"
               >
                 <X aria-hidden="true" size={18} />
               </button>
@@ -429,17 +441,18 @@ export function ShopApprovals() {
               <button
                 type="button"
                 onClick={closeRejectDialog}
-                className="h-11 rounded-btn border border-ink-200 px-4 text-body-sm font-bold hover:bg-ink-100"
+                disabled={rejectSubmitting}
+                className="h-11 rounded-btn border border-ink-200 px-4 text-body-sm font-bold hover:bg-ink-100 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={rejectShop}
-                disabled={!rejectionReason || rejecting}
+                disabled={!rejectionReason || rejectSubmitting}
                 className="h-11 rounded-btn bg-danger-500 px-4 text-body-sm font-bold text-white hover:bg-danger-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {rejecting ? "Rejecting…" : "Reject shop"}
+                {rejectSubmitting ? "Rejecting…" : "Reject shop"}
               </button>
             </div>
           </section>
