@@ -44,7 +44,7 @@ export async function getShopDetailsForEdit(): Promise<ShopDetailsForEdit | null
     shopType: isShopType(shop.category) ? shop.category : "other",
     address: shop.address,
     phone: shop.phone,
-    photoUrl: await shopPhotoUrl(shop),
+    photoUrl: shopPhotoUrl(shop),
   };
 }
 

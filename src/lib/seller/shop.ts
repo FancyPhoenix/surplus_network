@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { shops, profiles, shopMembers } from "@/db/schema";
 import { deletePhotos, uploadPhoto } from "@/lib/storage";
@@ -9,39 +9,28 @@ export * from "./form-shared";
 
 type RegisterResult = { ok: true; shopId: string } | { ok: false; message: string };
 
-/** Creates a shop owned by the given user, reusing an existing profile. */
+const ALREADY_OWNER = { ok: false, message: "You already own a shop." } as const;
+
+/**
+ * Creates a shop owned by the given user, reusing an existing profile. The
+ * shop and its owner are saved together or not at all, and two requests sent
+ * at once can't create two shops.
+ */
 export async function registerShop(
   input: RegisterShopInput,
   userId: string,
 ): Promise<RegisterResult> {
   const db = getDb();
 
-  const existingProfile = await db
-    .select({ id: profiles.id })
-    .from(profiles)
-    .where(eq(profiles.id, userId))
-    .limit(1);
+  const ownsShop = (reader: Pick<typeof db, "select">) =>
+    reader
+      .select({ shopId: shopMembers.shopId })
+      .from(shopMembers)
+      .where(and(eq(shopMembers.userId, userId), eq(shopMembers.role, "owner")))
+      .limit(1);
 
-  const existingMembership = await db
-    .select({ role: shopMembers.role })
-    .from(shopMembers)
-    .where(eq(shopMembers.userId, userId))
-    .limit(1);
-
-  if (existingMembership.length > 0 && existingMembership[0].role === "owner") {
-    return { ok: false, message: "You already own a shop." };
-  }
-
-  // The profile id must equal the Neon Auth user id: every session lookup
-  // (seller membership, buyer context, admin check) matches on it.
-  let profileId = existingProfile[0]?.id;
-  if (!profileId) {
-    await db
-      .insert(profiles)
-      .values({ id: userId, displayName: input.shopName, phone: input.phone })
-      .onConflictDoNothing();
-    profileId = userId;
-  }
+  // Checked again below; this one avoids a pointless upload.
+  if ((await ownsShop(db)).length > 0) return ALREADY_OWNER;
 
   // The id is chosen here so the photo can be stored under the shop's folder.
   const shopId = randomUUID();
@@ -52,13 +41,22 @@ export async function registerShop(
     photoKey = upload.key;
   }
 
-  let shop: { id: string } | undefined;
+  let created: boolean;
   try {
-    [shop] = await db
-      .insert(shops)
-      .values({
+    created = await db.transaction(async (tx) => {
+      // The profile id must equal the Neon Auth user id: every session lookup
+      // (seller membership, buyer context, admin check) matches on it.
+      await tx
+        .insert(profiles)
+        .values({ id: userId, displayName: input.shopName, phone: input.phone })
+        .onConflictDoNothing();
+      // Lock the profile, so a second request waits here and then sees the first shop.
+      await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, userId)).for("update");
+      if ((await ownsShop(tx)).length > 0) return false;
+
+      await tx.insert(shops).values({
         id: shopId,
-        createdBy: profileId,
+        createdBy: userId,
         name: input.shopName,
         category: input.shopType,
         currency: "MMK",
@@ -69,23 +67,18 @@ export async function registerShop(
         longitude: input.longitude !== undefined ? String(input.longitude) : null,
         isActive: true,
         isApproved: false,
-      })
-      .returning({ id: shops.id });
+      });
+      await tx.insert(shopMembers).values({ shopId, userId, role: "owner" });
+      return true;
+    });
   } catch (error) {
     await deletePhotos([photoKey]);
     throw error;
   }
 
-  if (!shop) {
+  if (!created) {
     await deletePhotos([photoKey]);
-    return { ok: false, message: "Failed to create shop." };
+    return ALREADY_OWNER;
   }
-
-  await db.insert(shopMembers).values({
-    shopId: shop.id,
-    userId: profileId,
-    role: "owner",
-  });
-
-  return { ok: true, shopId: shop.id };
+  return { ok: true, shopId };
 }

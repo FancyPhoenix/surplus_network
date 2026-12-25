@@ -5,7 +5,8 @@
  * shape that the finished buyer components expect (`FoodListing`).
  */
 
-import { and, count, desc, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
+import { cache } from "react";
+import { and, desc, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
@@ -13,6 +14,8 @@ import { isOnOffer } from "@/lib/listing";
 import { attachListingPhotos } from "@/lib/photos";
 import { shopTypes, type ShopTypeSlug } from "@/lib/seller/form-shared";
 import { formatShopDateTime, shopDayLabel } from "@/lib/time";
+import { distanceToShop, nearestFirst } from "./distance";
+import { PAGE_SIZE } from "./paging";
 
 /** Buyers filter by exactly the shop types that sellers choose from. */
 export type FoodCategory = ShopTypeSlug;
@@ -47,7 +50,7 @@ export type FoodListing = {
   allergens: string[];
   /** Set once the last item is taken. */
   soldOutAt: string | null;
-  /** Short-lived signed URL of the cover photo; null shows the placeholder. */
+  /** Address of the cover photo; null shows the placeholder. */
   photoUrl?: string | null;
   /** Attached by the DB loaders so cards and detail pages can show the shop. */
   shop?: FoodShop;
@@ -128,51 +131,11 @@ function updatedLabel(value: Date): string {
   return `Updated ${Math.round(hours / 24)} d ago`;
 }
 
-/** Nearest first; unknown distances last. Ties keep their order. */
-export function byDistance(
-  a: { distanceMeters: number | null },
-  b: { distanceMeters: number | null },
-): number {
-  if (a.distanceMeters === null || b.distanceMeters === null) {
-    return Number(a.distanceMeters === null) - Number(b.distanceMeters === null);
-  }
-  return a.distanceMeters - b.distanceMeters;
-}
-
-function haversineMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
-
 function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latitude: number; longitude: number }): FoodListingWithShop {
-  let distanceMeters: number | null = null;
-  if (
-    buyerCoords &&
-    shop.latitude !== null &&
-    shop.longitude !== null
-  ) {
-    distanceMeters = haversineMeters(
-      buyerCoords.latitude,
-      buyerCoords.longitude,
-      Number(shop.latitude),
-      Number(shop.longitude),
-    );
-  }
   return {
     id: listing.id,
     shopId: listing.shopId,
-    distanceMeters,
+    distanceMeters: distanceToShop(buyerCoords, shop),
     name: listing.name,
     price: listing.kind === "free" || listing.price === null ? null : Number(listing.price),
     originalPrice: listing.originalPrice === null ? null : Number(listing.originalPrice),
@@ -217,64 +180,11 @@ export async function getListingsForShop(
   return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
 
-/** Available listings, optionally narrowed by category or query filter. */
-export async function getAvailableListings(
-  filters?: Pick<FoodFilters, "category" | "query">,
-  buyerCoords?: { latitude: number; longitude: number },
-): Promise<FoodListingWithShop[]> {
-  const db = getDb();
-  const conditions = [
-    eq(listingsTable.status, "available"),
-    gt(listingsTable.quantityLeft, 0),
-    gt(listingsTable.pickupUntil, sql`now()`),
-    eq(shops.isApproved, true),
-  ];
-
-  if (filters?.category && filters.category !== "all") {
-    conditions.push(eq(shops.category, filters.category));
-  }
-  if (filters?.query) {
-    conditions.push(ilike(listingsTable.name, `%${filters.query}%`));
-  }
-
-  const rows = await db
-    .select({ listing: listingsTable, shop: shops })
-    .from(listingsTable)
-    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(...conditions));
-
-  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
-}
-
-export async function findFoodById(
-  id: string,
-  buyerCoords?: { latitude: number; longitude: number },
-): Promise<FoodListingWithShop | null> {
-  if (!isUuid(id)) return null;
-
-  const db = getDb();
-  const rows = await db
-    .select({ listing: listingsTable, shop: shops })
-    .from(listingsTable)
-    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(
-      and(
-        eq(listingsTable.id, id),
-        eq(listingsTable.status, "available"),
-        gt(listingsTable.quantityLeft, 0),
-        gt(listingsTable.pickupUntil, sql`now()`),
-        eq(shops.isApproved, true),
-      ),
-    )
-    .limit(1);
-
-  if (rows.length === 0) return null;
-  const [food] = await attachListingPhotos([toFoodListing(rows[0].listing, rows[0].shop, buyerCoords)]);
-  return food;
-}
-
-/** Looks up a listing for the sold-out / time-ended screen, regardless of availability. */
-export async function findSoldOutFoodById(
+/**
+ * Looks up any listing a buyer may open: on offer, sold out or ended, but not
+ * hidden. Cached per render, so the page and its title share one read.
+ */
+export const findSoldOutFoodById = cache(async function findSoldOutFoodById(
   id: string,
   buyerCoords?: { latitude: number; longitude: number },
 ): Promise<FoodListingWithShop | null> {
@@ -293,6 +203,13 @@ export async function findSoldOutFoodById(
   if (listing.status === "archived" || !shop.isApproved) return null;
   const [food] = await attachListingPhotos([toFoodListing(listing, shop, buyerCoords)]);
   return food;
+});
+
+/** Nearest first when the buyer's location is known; newest first otherwise and for ties. */
+function feedOrder(buyerCoords?: { latitude: number; longitude: number }): SQL[] {
+  // The id makes the order exact, so pages never repeat or skip an item.
+  const newest = [desc(listingsTable.createdAt), desc(listingsTable.id)];
+  return buyerCoords ? [nearestFirst(buyerCoords), ...newest] : newest;
 }
 
 /** Other food still available, nearest first (or newest, without a location), for the sold-out screen. */
@@ -318,12 +235,10 @@ export async function findSimilarFood(
         ne(listingsTable.id, id),
       ),
     )
-    .orderBy(desc(listingsTable.createdAt));
+    .orderBy(...feedOrder(buyerCoords))
+    .limit(limit);
 
-  const nearest = rows
-    .map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords))
-    .sort(byDistance);
-  return attachListingPhotos(nearest.slice(0, limit));
+  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
 
 /** Food still available to pick up, per tab, for the tab counters. */
@@ -348,28 +263,16 @@ export async function availableCounts(
     );
   }
 
-  const freeCount = await db
-    .select({ count: count() })
+  const [counts] = await db
+    .select({
+      free: sql<number>`count(*) filter (where ${listingsTable.kind} = 'free')`.mapWith(Number),
+      discount: sql<number>`count(*) filter (where ${listingsTable.kind} = 'discount' and ${listingsTable.price} > 0)`.mapWith(Number),
+    })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(...baseConditions, eq(listingsTable.kind, "free")));
+    .where(and(...baseConditions));
 
-  const discountCount = await db
-    .select({ count: count() })
-    .from(listingsTable)
-    .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(
-      and(
-        ...baseConditions,
-        eq(listingsTable.kind, "discount"),
-        (sql`${listingsTable.price} IS NOT NULL AND ${listingsTable.price} > 0` as unknown) as SQL,
-      ),
-    );
-
-  return {
-    discount: Number(discountCount[0]?.count ?? 0),
-    free: Number(freeCount[0]?.count ?? 0),
-  };
+  return { discount: counts?.discount ?? 0, free: counts?.free ?? 0 };
 }
 
 /** Available listings with tab, category, query, sort, limit, and offset. */
@@ -408,15 +311,9 @@ export async function findNearbyFood(
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
     .where(and(...conditions))
-    .orderBy(desc(listingsTable.createdAt));
+    .orderBy(...feedOrder(buyerCoords))
+    .limit(filters.limit ?? PAGE_SIZE)
+    .offset(filters.offset ?? 0);
 
-  // Without a buyer location every distance is null, so newest first stays.
-  const mapped = rows
-    .map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords))
-    .sort(byDistance);
-
-  const offset = filters.offset ?? 0;
-  const limit = filters.limit ?? 50;
-  // Sign photos only for the page being returned.
-  return attachListingPhotos(mapped.slice(offset, offset + limit));
+  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }

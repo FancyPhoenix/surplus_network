@@ -1,7 +1,8 @@
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(async () => ({})),
+  send: vi.fn<(command: { input: Record<string, unknown> }) => Promise<unknown>>(async () => ({})),
 }));
 
 vi.mock("@aws-sdk/client-s3", () => {
@@ -20,19 +21,20 @@ vi.mock("@aws-sdk/client-s3", () => {
     HeadObjectCommand: command("HeadObject"),
   };
 });
-vi.mock("@aws-sdk/s3-request-presigner", () => ({
-  getSignedUrl: vi.fn(async () => "https://signed.example/photo"),
-}));
 
 import { S3Client } from "@aws-sdk/client-s3";
 
 const ENDPOINT = "https://branch.storage.neon.tech";
 const SHOP_ID = "11111111-1111-4111-8111-111111111111";
 
-function jpegFile(name = "shop.jpg") {
-  return new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])], name, {
-    type: "image/jpeg",
-  });
+const jpeg = (width = 40, height = 20) =>
+  sharp({ create: { width, height, channels: 3, background: "#0f8a4f" } })
+    .withMetadata({ orientation: 6 }) // taken with the phone held upright
+    .jpeg()
+    .toBuffer();
+
+async function jpegFile(width?: number, height?: number) {
+  return new File([new Uint8Array(await jpeg(width, height))], "shop.jpg", { type: "image/jpeg" });
 }
 
 beforeEach(() => {
@@ -53,7 +55,7 @@ describe("uploadPhoto", () => {
     vi.resetModules();
     const { uploadPhoto } = await import("./storage");
 
-    const result = await uploadPhoto(jpegFile(), "shops", SHOP_ID);
+    const result = await uploadPhoto(await jpegFile(), "shops", SHOP_ID);
     expect(result.ok).toBe(true);
     expect(S3Client).toHaveBeenCalledWith({
       forcePathStyle: true,
@@ -71,9 +73,30 @@ describe("uploadPhoto", () => {
     vi.resetModules();
     const { uploadPhoto } = await import("./storage");
 
-    const result = await uploadPhoto(jpegFile(), "shops", SHOP_ID);
+    const result = await uploadPhoto(await jpegFile(), "shops", SHOP_ID);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toContain("isn’t configured");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("stores a small upright WebP without the original metadata", async () => {
+    vi.resetModules();
+    const { uploadPhoto } = await import("./storage");
+
+    const result = await uploadPhoto(await jpegFile(4000, 3000), "listings", SHOP_ID);
+    expect(result).toEqual({ ok: true, key: expect.stringMatching(/^listings\/.+\.webp$/) });
+    const { input } = mocks.send.mock.calls[0][0];
+    expect(input.ContentType).toBe("image/webp");
+    const stored = await sharp(input.Body as Buffer).metadata();
+    expect(stored).toMatchObject({ format: "webp", width: 960, height: 1280 });
+    expect(stored.exif).toBeUndefined();
+  });
+
+  it("refuses a damaged photo", async () => {
+    vi.resetModules();
+    const { uploadPhoto } = await import("./storage");
+    const damaged = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])], "shop.jpg");
+    expect((await uploadPhoto(damaged, "shops", SHOP_ID)).ok).toBe(false);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
@@ -84,5 +107,41 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(new File([new Uint8Array([1, 2, 3])], "shop.txt"), "shops", SHOP_ID);
     expect(result.ok).toBe(false);
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/photos", () => {
+  const KEY = `shops/${SHOP_ID}/22222222-2222-4222-8222-222222222222.jpg`;
+  const get = async (key: string, query = "") => {
+    vi.resetModules();
+    const { GET } = await import("@/app/api/photos/[...key]/route");
+    return GET(new Request(`http://localhost/api/photos/${key}${query}`), {
+      params: Promise.resolve({ key: key.split("/") }),
+    });
+  };
+
+  it("resizes older full-size photos and lets browsers keep them", async () => {
+    const bytes = await jpeg(3000, 4000);
+    mocks.send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array(bytes) } });
+    const res = await get(KEY, "?w=256");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toContain("immutable");
+    const image = await sharp(await res.arrayBuffer()).metadata();
+    expect(image).toMatchObject({ format: "webp", width: 256, height: 192 });
+  });
+
+  it("refuses other keys and widths without reading the bucket", async () => {
+    expect((await get("private/notes.txt")).status).toBe(404);
+    expect((await get(KEY, "?w=257")).status).toBe(400);
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("doesn't let a temporary failure be cached", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.send.mockRejectedValueOnce(new Error("timeout"));
+    const failed = await get(KEY);
+    expect([failed.status, failed.headers.get("Cache-Control")]).toEqual([503, "no-store"]);
+    mocks.send.mockRejectedValueOnce(Object.assign(new Error("gone"), { name: "NoSuchKey" }));
+    expect((await get(KEY)).status).toBe(404);
   });
 });

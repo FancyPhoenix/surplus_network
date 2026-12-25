@@ -4,6 +4,7 @@
  * Client-safe contracts live in `form-shared.ts`.
  */
 
+import { cache } from "react";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listingImages, listings, shops } from "@/db/schema";
@@ -27,8 +28,8 @@ export * from "./form-shared";
 
 type EditFoodResult = { ok: true } | { ok: false; message: string };
 
-/** One listing, shaped for the "Edit food" form. */
-export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood | null> {
+/** One listing, shaped for the "Edit food" form. Cached per render. */
+export const getSellerFoodForEdit = cache(async (id: string): Promise<SellerEditFood | null> => {
   if (!isUuid(id)) return null;
 
   const shopId = await getCurrentShopId();
@@ -74,7 +75,7 @@ export async function getSellerFoodForEdit(id: string): Promise<SellerEditFood |
     description: listing.description ?? "",
     safeToEat: !isDiscount && listing.safeToEat,
   };
-}
+});
 
 /**
  * An old post's details, to start a new one with ("Post again"). The photo,

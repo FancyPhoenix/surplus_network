@@ -1,6 +1,6 @@
 /**
  * Database-aware photo helpers: which stored photos belong to which listing
- * or shop, and signed URLs for showing them. Server-side only.
+ * or shop, and the addresses for showing them. Server-side only.
  *
  * A photo is shown only when its key sits under the owning shop's folder, so
  * a row can never display another shop's photo.
@@ -11,7 +11,7 @@ import { getDb } from "@/db";
 import { listingImages, listings, shops } from "@/db/schema";
 import { isPhotoKey, photoUrl } from "@/lib/storage";
 
-/** Adds `photoUrl` (the listing's first photo, signed) to each listing. */
+/** Adds `photoUrl` (the address of the listing's first photo) to each listing. */
 export async function attachListingPhotos<T extends { id: string; shopId: string }>(
   items: T[],
 ): Promise<(T & { photoUrl: string | null })[]> {
@@ -32,13 +32,11 @@ export async function attachListingPhotos<T extends { id: string; shopId: string
     }
   }
 
-  return Promise.all(
-    items.map(async (item) => ({ ...item, photoUrl: await photoUrl(firstKey.get(item.id)) })),
-  );
+  return items.map((item) => ({ ...item, photoUrl: photoUrl(firstKey.get(item.id)) }));
 }
 
-/** Signed URL for a shop's photo, or null when it has none (or a legacy value). */
-export async function shopPhotoUrl(shop: { id: string; photoUrl: string | null }) {
+/** Address of a shop's photo, or null when it has none (or a legacy value). */
+export function shopPhotoUrl(shop: { id: string; photoUrl: string | null }) {
   return isPhotoKey(shop.photoUrl, "shops", shop.id) ? photoUrl(shop.photoUrl) : null;
 }
 

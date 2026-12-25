@@ -1,12 +1,15 @@
+import { cache } from "react";
 import { getDb } from "@/db";
 import { shops, listings, reports } from "@/db/schema";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, ne, not, sql } from "drizzle-orm";
 import { reportReasons } from "@/lib/buyer/report";
-import { isOnOffer } from "@/lib/listing";
 import { isUuid } from "@/lib/api/validation";
 import { formatShopDateTime, startOfShopDay } from "@/lib/time";
 import { getCurrentShopId } from "./context";
 import { getSellerState } from "./onboarding";
+
+/** The dashboard lists this many ended posts, latest first; the count covers all. */
+export const ENDED_SHOWN = 50;
 
 export type ListingKind = "discount" | "free";
 export type ListingStatus = "live" | "hidden" | "last-one";
@@ -203,58 +206,54 @@ function reportNotice(reasons: string[]): ListingNotice {
   };
 }
 
-/** The signed-in seller's dashboard; the stage comes from the database. */
-export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
+/** The signed-in seller's dashboard; the stage comes from the database. Cached per render. */
+export const getShopOwnerHome = cache(async (): Promise<ShopOwnerHome> => {
   const state = await getSellerState();
   if (!("shopId" in state)) return emptyHome("pending");
   const shopId = state.shopId;
   const status: ShopApprovalStatus = state.stage;
 
   const db = getDb();
-  const shop = await db
-    .select({
-      id: shops.id,
-      name: shops.name,
-      isApproved: shops.isApproved,
-    })
-    .from(shops)
-    .where(eq(shops.id, shopId))
-    .limit(1);
+  // The same rule as isOnOffer(), checked by the database.
+  const onOffer = and(
+    eq(listings.status, "available"),
+    gt(listings.quantityLeft, 0),
+    gt(listings.pickupUntil, sql`now()`),
+  )!;
+  const ofShop = eq(listings.shopId, shopId);
+  const todayStart = startOfShopDay(new Date()).toISOString();
 
-  if (shop.length === 0) {
-    return emptyHome(status);
-  }
+  const [shop, liveListingsData, endedListingsData, [totals], openReports] = await Promise.all([
+    db.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId)).limit(1),
+    db.select().from(listings).where(and(ofShop, onOffer)).orderBy(desc(listings.createdAt)),
+    db
+      .select()
+      .from(listings)
+      .where(and(ofShop, not(onOffer)))
+      .orderBy(desc(listings.updatedAt))
+      .limit(ENDED_SHOWN),
+    db
+      .select({
+        ended: sql<number>`count(*) filter (where not (${onOffer}))`.mapWith(Number),
+        rescuedToday: sql<number>`count(*) filter (where ${listings.status} = 'sold_out' and ${listings.soldOutAt} >= ${todayStart}::timestamptz)`.mapWith(Number),
+      })
+      .from(listings)
+      .where(ofShop),
+    // Reports an admin hasn't dealt with yet, by listing.
+    db
+      .select({ listingId: reports.listingId, reason: reports.reason })
+      .from(reports)
+      .innerJoin(listings, eq(listings.id, reports.listingId))
+      .where(and(ofShop, isNull(reports.resolvedAt))),
+  ]);
 
-  const shopRow = shop[0];
-  const shopName = shopRow.name;
+  if (shop.length === 0) return emptyHome(status);
+
+  const shopName = shop[0].name;
   const isApproved = status === "approved";
-
-  const allListings = await db
-    .select()
-    .from(listings)
-    .where(eq(listings.shopId, shopRow.id));
-
-  const now = new Date();
-  const todayStart = startOfShopDay(now);
-
-  const liveListingsData = allListings.filter((l) => isOnOffer(l, now));
-  const endedListingsData = allListings.filter((l) => !isOnOffer(l, now));
-
-  // Reports an admin hasn't dealt with yet, by listing.
-  const openReports = await db
-    .select({ listingId: reports.listingId, reason: reports.reason })
-    .from(reports)
-    .innerJoin(listings, eq(listings.id, reports.listingId))
-    .where(and(eq(listings.shopId, shopRow.id), isNull(reports.resolvedAt)));
+  const rescuedToday = totals?.rescuedToday ?? 0;
   const reasonsFor = (listingId: string) =>
     openReports.filter((r) => r.listingId === listingId).map((r) => r.reason);
-
-  const rescuedToday = allListings.filter(
-    (l) =>
-      l.status === "sold_out" &&
-      l.soldOutAt &&
-      new Date(l.soldOutAt) >= todayStart,
-  ).length;
 
   const liveListings = liveListingsData.map((l) => toSellerListing(l, reasonsFor(l.id)));
   const endedListings = endedListingsData.map((l) => {
@@ -314,7 +313,7 @@ export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
     },
     liveListings,
     endedListings,
-    endedCount: endedListings.length,
+    endedCount: totals?.ended ?? 0,
   };
 
   if (!state.hasLocation) home.locationTodo = locationTodo;
@@ -331,7 +330,7 @@ export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
   }
 
   return home;
-}
+});
 
 function emptyHome(status: ShopApprovalStatus): ShopOwnerHome {
   return {
@@ -377,7 +376,22 @@ export async function updateListingQuantity(
   const db = getDb();
   const updated = await db
     .update(listings)
-    .set({ quantityLeft: quantity, quantityAvailable: quantity })
+    // The same rules as PATCH /api/seller/listings/[id]/quantity, in one step:
+    // running out marks the post sold out, restocking puts it back on sale,
+    // and the amount first posted only grows. Hidden posts stay hidden.
+    .set({
+      quantityLeft: quantity,
+      quantityAvailable: sql`greatest(${listings.quantityAvailable}, ${quantity}::int)`,
+      ...(quantity === 0
+        ? {
+            status: sql`case when ${listings.status} = 'available' then 'sold_out'::listing_status else ${listings.status} end`,
+            soldOutAt: sql`case when ${listings.status} = 'available' then now() else ${listings.soldOutAt} end`,
+          }
+        : {
+            status: sql`case when ${listings.status} = 'sold_out' then 'available'::listing_status else ${listings.status} end`,
+            soldOutAt: sql`case when ${listings.status} = 'sold_out' then null else ${listings.soldOutAt} end`,
+          }),
+    })
     .where(and(eq(listings.id, listingId), eq(listings.shopId, shopId)))
     .returning({ id: listings.id });
 

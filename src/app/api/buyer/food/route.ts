@@ -121,7 +121,7 @@ export async function GET(req: Request) {
 
   return Response.json(
     {
-      // photoUrl: a short-lived signed URL of the cover photo, or null.
+      // photoUrl: the address of the cover photo, or null.
       listings: await attachListingPhotos(listings.map(({ listing }) => toListingResponse(listing))),
       pagination: {
         limit,

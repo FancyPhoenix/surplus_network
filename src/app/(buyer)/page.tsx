@@ -2,7 +2,8 @@ import Link from "next/link";
 import { FoodCard } from "@/components/buyer/food-card";
 import { HomeFilters } from "@/components/buyer/home/home-filters";
 import { HomeHero } from "@/components/buyer/home/home-hero";
-import { getBuyerProfile, getHeaderInfo } from "@/lib/buyer/profile";
+import { ShowMore } from "@/components/buyer/show-more";
+import { getBuyerProfile } from "@/lib/buyer/profile";
 import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 import {
   availableCounts,
@@ -10,15 +11,20 @@ import {
   foodFiltersHref,
   parseFoodFilters,
 } from "@/lib/buyer/food";
+import { parseShown, showMoreHref } from "@/lib/buyer/paging";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const filters = parseFoodFilters(await searchParams);
+  const params = await searchParams;
+  const filters = parseFoodFilters(params);
+  const shown = parseShown(params.show);
   const buyerCoords = await getCurrentBuyerCoordinates();
-  const listings = await findNearbyFood(filters, buyerCoords ?? undefined);
-  const buyer = await getBuyerProfile();
-  const { locationLabel } = await getHeaderInfo();
+  const [listings, counts, buyer] = await Promise.all([
+    findNearbyFood({ ...filters, limit: shown }, buyerCoords ?? undefined),
+    availableCounts(filters),
+    getBuyerProfile(),
+  ]);
   const order = buyerCoords
-    ? `Nearest to ${locationLabel || "you"} first`
+    ? `Nearest to ${buyer.locationLabel || "you"} first`
     : "Newest first";
 
   // Keep the active tab and category when searching.
@@ -35,7 +41,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       />
 
       <div className="flex flex-col gap-4 lg:gap-6">
-        <HomeFilters filters={filters} counts={await availableCounts(filters)} />
+        <HomeFilters filters={filters} counts={counts} />
 
         <section aria-labelledby="nearby-food" className="flex flex-col gap-4 lg:gap-6">
           <div className="flex items-end justify-between gap-4">
@@ -87,6 +93,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 </Link>
               )}
             </div>
+          )}
+          {counts[filters.tab] > listings.length && (
+            <ShowMore href={showMoreHref(foodFiltersHref(filters), shown)} />
           )}
         </section>
       </div>

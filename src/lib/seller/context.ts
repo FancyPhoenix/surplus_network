@@ -1,7 +1,8 @@
+import { cache } from "react";
 import { getDb } from "@/db";
 import { listings, shopMembers } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { auth } from "@/lib/auth/server";
+import { getSessionUser } from "@/lib/auth/session";
 
 /**
  * Shop context for seller operations.
@@ -16,13 +17,7 @@ import { auth } from "@/lib/auth/server";
  */
 
 export async function getCurrentUserId(): Promise<string | null> {
-  try {
-    const { data: session } = await auth.getSession();
-    if (session?.user?.id) return session.user.id;
-  } catch {
-    // fall through
-  }
-  return null;
+  return (await getSessionUser())?.id ?? null;
 }
 
 export type ShopRole = "owner" | "manager" | "staff";
@@ -36,11 +31,11 @@ export const ROLE_HIERARCHY: Record<ShopRole, number> = {
 /**
  * The current user's shop and their role in that shop. When the user belongs
  * to several shops, the membership with the highest role wins (an owned shop
- * before a managed one, before a staffed one).
+ * before a managed one, before a staffed one). Cached per render.
  */
-export async function getCurrentShopMembership(): Promise<
+export const getCurrentShopMembership = cache(async (): Promise<
   { shopId: string; role: ShopRole } | null
-> {
+> => {
   const userId = await getCurrentUserId();
   if (!userId) return null;
 
@@ -56,7 +51,7 @@ export async function getCurrentShopMembership(): Promise<
     ROLE_HIERARCHY[b.role as ShopRole] > ROLE_HIERARCHY[a.role as ShopRole] ? b : a,
   );
   return { shopId: best.shopId, role: best.role as ShopRole };
-}
+});
 
 /**
  * The current user's shop id, for reading. Any member (staff or higher) gets

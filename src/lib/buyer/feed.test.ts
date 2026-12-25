@@ -3,12 +3,14 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitReport } from "@/app/(buyer)/food/[id]/report/actions";
 import { shopTypes } from "@/lib/seller/form-shared";
-import { byDistance, categoryLabel, findNearbyFood, parseFoodFilters } from "./food";
+import { categoryLabel, findNearbyFood, parseFoodFilters } from "./food";
+import { parseShown, showMoreHref } from "./paging";
 import { shopCategoryChips } from "./shops";
 
 const LISTING_ID = "22222222-2222-4222-8222-222222222222";
 let rows: unknown[] = [];
 let orderedBy: SQL[] = [];
+let page: Record<string, number> = {};
 const saveReport = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("@/db", () => ({
@@ -17,9 +19,15 @@ vi.mock("@/db", () => ({
       const query: Record<string, unknown> = {
         then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
       };
-      for (const name of ["from", "innerJoin", "where", "limit"]) query[name] = () => query;
-      query.orderBy = (order: SQL) => {
-        orderedBy.push(order);
+      for (const name of ["from", "innerJoin", "where"]) query[name] = () => query;
+      for (const name of ["limit", "offset"]) {
+        query[name] = (value: number) => {
+          page[name] = value;
+          return query;
+        };
+      }
+      query.orderBy = (...order: SQL[]) => {
+        orderedBy = order;
         return query;
       };
       return query;
@@ -44,6 +52,7 @@ const filters = parseFoodFilters({});
 beforeEach(() => {
   rows = [];
   orderedBy = [];
+  page = {};
   saveReport.mockClear();
 });
 
@@ -55,12 +64,35 @@ describe("distance and order", () => {
     expect(new PgDialect().sqlToQuery(orderedBy[0]).sql).toBe('"listings"."created_at" desc');
   });
 
-  it("with one, sorts nearest first and unknown distances last", async () => {
-    rows = [row("unknown", null), row("far", "16.9"), row("near", "16.8")];
+  it("with one, gives distances and has the database sort nearest first, unknown last", async () => {
+    rows = [row("near", "16.8"), row("unknown", null)];
     const food = await findNearbyFood(filters, { latitude: 16.8, longitude: 96.1 });
-    expect(food.map((f) => f.name)).toEqual(["near", "far", "unknown"]);
-    expect(food[0].distanceMeters).toBe(0);
-    expect(byDistance({ distanceMeters: null }, { distanceMeters: null })).toBe(0);
+    expect(food.map((f) => f.distanceMeters)).toEqual([0, null]);
+    const { sql, params } = new PgDialect().sqlToQuery(orderedBy[0]);
+    expect(sql).toContain('"shops"."latitude"');
+    expect(sql).toMatch(/asc nulls last$/);
+    expect(params).toContain(16.8);
+  });
+
+  it("reads only one page from the database", async () => {
+    await findNearbyFood(filters);
+    expect(page).toEqual({ limit: 50, offset: 0 });
+    await findNearbyFood({ ...filters, limit: 100, offset: 50 });
+    expect(page).toEqual({ limit: 100, offset: 50 });
+  });
+});
+
+describe("show more", () => {
+  it("reads whole pages within limits", () => {
+    expect([undefined, "", "abc", "-5", "1", "100", "101", "99999"].map(parseShown)).toEqual([
+      50, 50, 50, 50, 50, 100, 150, 500,
+    ]);
+  });
+
+  it("adds a page to the link and stops at the limit", () => {
+    expect(showMoreHref("/", 50)).toBe("/?show=100");
+    expect(showMoreHref("/?tab=free", 100)).toBe("/?tab=free&show=150");
+    expect(showMoreHref("/", 500)).toBeNull();
   });
 });
 

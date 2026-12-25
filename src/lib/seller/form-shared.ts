@@ -242,7 +242,7 @@ export type RegisterShopInput = {
 /** One listing, shaped for the "Edit food" form. */
 export type SellerEditFood = {
   id: string;
-  /** Signed URL of the current cover photo; null when there is none yet. */
+  /** Address of the current cover photo; null when there is none yet. */
   photoUrl: string | null;
   shopName: string;
   approvalLabel: string;
@@ -310,7 +310,7 @@ export type ShopDetailsForEdit = {
   shopType: ShopTypeSlug;
   address: string;
   phone: string;
-  /** Signed URL of the current photo; null when there is none yet. */
+  /** Address of the current photo; null when there is none yet. */
   photoUrl: string | null;
 };
 

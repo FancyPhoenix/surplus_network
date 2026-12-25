@@ -14,13 +14,15 @@ import {
   SoldOutBanner,
   ViewShopButton,
 } from "@/components/buyer/food-detail/food-detail";
-import { findFoodById, findSoldOutFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
+import { findSoldOutFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
 import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/food/[id]">): Promise<Metadata> {
-  const listing = await findFoodById((await params).id) ?? await findSoldOutFoodById((await params).id);
+  // Same arguments as the page below, so both share one read.
+  const coords = (await getCurrentBuyerCoordinates()) ?? undefined;
+  const listing = await findSoldOutFoodById((await params).id, coords);
   return {
     title: `${listing ? listing.name : "Food not found"} | Surplus Network`,
   };
@@ -33,7 +35,7 @@ export default async function FoodDetailPage({
   const id = paramsResolved.id;
   const buyerCoords = await getCurrentBuyerCoordinates();
   const coords = buyerCoords ?? undefined;
-  const listing = (await findFoodById(id, coords)) ?? (await findSoldOutFoodById(id, coords));
+  const listing = await findSoldOutFoodById(id, coords);
   if (!listing) notFound();
 
   if (isSoldOut(listing) || listing.ended) {

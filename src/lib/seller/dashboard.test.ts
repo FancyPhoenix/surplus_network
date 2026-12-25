@@ -1,3 +1,5 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listings } from "@/db/schema";
 import { getPostAgainDraft } from "./edit-food";
@@ -6,6 +8,7 @@ import { getShopOwnerHome } from "./shop-owner-home";
 const SHOP_ID = "11111111-1111-4111-8111-111111111111";
 const LISTING_ID = "22222222-2222-4222-8222-222222222222";
 let selects: unknown[][] = [];
+let conditions: SQL[] = [];
 
 vi.mock("@/db", () => ({
   getDb: () => ({
@@ -13,7 +16,11 @@ vi.mock("@/db", () => ({
       const query: Record<string, unknown> = {
         then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(selects.shift() ?? []).then(resolve),
       };
-      for (const name of ["from", "innerJoin", "where", "limit"]) query[name] = () => query;
+      for (const name of ["from", "innerJoin", "orderBy", "limit"]) query[name] = () => query;
+      query.where = (condition: SQL) => {
+        conditions.push(condition);
+        return query;
+      };
       return query;
     },
   }),
@@ -33,13 +40,14 @@ const post = (changes: object = {}) => ({
   pickupUntil: new Date(Date.now() + 3_600_000), updatedAt: new Date(), soldOutAt: null,
   allergens: ["wheat", "sesame"], description: "Fresh", safeToEat: false, ...changes,
 });
-const home = (posts: object[], reports: object[] = []) => {
-  selects = [[{ id: SHOP_ID, name: "Shwe Bakery", isApproved: true }], posts, reports];
+const home = (live: object[], reports: object[] = [], ended: object[] = [], endedCount = ended.length) => {
+  selects = [[{ name: "Shwe Bakery" }], live, ended, [{ ended: endedCount, rescuedToday: 2 }], reports];
   return getShopOwnerHome();
 };
 
 beforeEach(() => {
   selects = [];
+  conditions = [];
 });
 
 describe("seller dashboard", () => {
@@ -56,16 +64,22 @@ describe("seller dashboard", () => {
     });
   });
 
-  it("moves expired and hidden posts out of Live", async () => {
-    const data = await home([
+  it("keeps expired and hidden posts out of Live", async () => {
+    const data = await home([post({ id: "d" })], [], [
       post({ id: "a", pickupUntil: new Date(Date.now() - 60_000) }),
       post({ id: "b", status: "archived" }),
       post({ id: "c", quantityLeft: 0, status: "sold_out" }),
-      post({ id: "d" }),
-    ]);
+    ], 80);
+    // conditions: shop, live, ended, …
+    const [live, ended] = conditions.slice(1, 3).map((c) => new PgDialect().sqlToQuery(c).sql);
+    for (const part of ['"listings"."status" =', '"listings"."quantity_left" >', '"listings"."pickup_until" > now()']) {
+      expect(live).toContain(part);
+    }
+    expect(ended).toContain("not (");
     expect(data.liveListings.map((l) => l.id)).toEqual(["d"]);
     expect(data.endedListings.map((l) => l.statusLabel)).toEqual(["Time ended", "Hidden", "Sold out"]);
-    expect(data.stats).toMatchObject({ livePosts: 1, itemsLeft: 1 });
+    expect(data.endedCount).toBe(80); // all of them, not just those listed
+    expect(data.stats).toEqual({ livePosts: 1, itemsLeft: 1, rescuedToday: 2 });
   });
 
   it("changes a post's updated time on every update", () => {

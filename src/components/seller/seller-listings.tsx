@@ -81,6 +81,11 @@ export function SellerListings({
           {endedListings.map((listing) => (
             <EndedListingCard key={listing.id} listing={listing} />
           ))}
+          {endedCount > endedListings.length && (
+            <p className="text-center text-caption font-medium text-ink-600 lg:col-span-2">
+              Showing the latest {endedListings.length} of {endedCount} posts.
+            </p>
+          )}
         </div>
       ) : (
         <div

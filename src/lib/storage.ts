@@ -2,8 +2,9 @@
  * Photo storage on Neon Object Storage (S3-compatible), server-side only.
  *
  * - Objects live in the private `uploads` bucket (override with PHOTO_BUCKET).
- * - Postgres stores only the object key; pages get a short-lived signed URL
- *   at render time, so nobody can list or guess other objects.
+ * - Postgres stores only the object key; pages show photos through
+ *   /api/photos/<key>, which reads the bucket and resizes. Keys contain a
+ *   random UUID, so nobody can list or guess other photos.
  * - Keys are `listings/<shopId>/<uuid>.<ext>` and `shops/<shopId>/<uuid>.<ext>`:
  *   a new key per upload (never overwritten), scoped to the shop that owns it.
  *
@@ -21,7 +22,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { PHOTO_MAX_WIDTH } from "@/lib/photo-widths";
 
 const BUCKET = process.env.PHOTO_BUCKET || "uploads";
 const ENDPOINT = process.env.AWS_ENDPOINT_URL_S3;
@@ -30,8 +31,8 @@ const ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID;
 const SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY;
 
 export const PHOTO_MAX_BYTES = 4 * 1024 * 1024;
-/** Signed photo URLs last this long; pages are rendered per request. */
-const URL_TTL_SECONDS = 60 * 60;
+/** Refuses images that are small files but decode to a huge picture. */
+const MAX_INPUT_PIXELS = 120_000_000;
 
 export type PhotoFolder = "listings" | "shops";
 
@@ -106,9 +107,23 @@ export function isPhotoKey(key: unknown, folder?: PhotoFolder, shopId?: string):
   return true;
 }
 
+/**
+ * Shrinks a photo to at most `width` pixels on its longest side, as WebP.
+ * Applies the camera's rotation and drops metadata such as GPS position.
+ */
+async function toWebp(bytes: Uint8Array, width: number): Promise<Buffer> {
+  // Loaded here so pages that only build photo addresses don't load it.
+  const { default: sharp } = await import("sharp");
+  return sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" })
+    .rotate()
+    .resize({ width, height: width, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 78 })
+    .toBuffer();
+}
+
 export type UploadResult = { ok: true; key: string } | { ok: false; message: string };
 
-/** Uploads a JPEG, PNG or WebP photo (max 4 MB) for a shop. */
+/** Resizes and uploads a JPEG, PNG or WebP photo (max 4 MB) for a shop. */
 export async function uploadPhoto(
   file: File,
   folder: PhotoFolder,
@@ -128,17 +143,26 @@ export async function uploadPhoto(
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const type = detectImageType(bytes);
-  if (!type) return { ok: false, message: "Use a JPEG, PNG or WebP photo under 4 MB." };
+  if (!detectImageType(bytes)) {
+    return { ok: false, message: "Use a JPEG, PNG or WebP photo under 4 MB." };
+  }
 
-  const key = `${folder}/${shopId.toLowerCase()}/${randomUUID()}.${type.extension}`;
+  let photo: Buffer;
+  try {
+    photo = await toWebp(bytes, PHOTO_MAX_WIDTH);
+  } catch (error) {
+    console.error("Photo could not be read", error);
+    return { ok: false, message: "We couldn't read this photo. Please try another one." };
+  }
+
+  const key = `${folder}/${shopId.toLowerCase()}/${randomUUID()}.webp`;
   try {
     await s3().send(
       new PutObjectCommand({
         Bucket: BUCKET,
         Key: key,
-        Body: bytes,
-        ContentType: type.contentType,
+        Body: photo,
+        ContentType: "image/webp",
         // Keys are never reused, so a browser may keep the bytes for good.
         CacheControl: "private, max-age=31536000, immutable",
       }),
@@ -150,21 +174,30 @@ export async function uploadPhoto(
   return { ok: true, key };
 }
 
-/** A signed URL for a stored photo, or null for a missing or legacy value. */
-export async function photoUrl(key: string | null | undefined): Promise<string | null> {
-  if (!isPhotoKey(key)) return null;
+/** The permanent address of a stored photo, or null for a missing or legacy value. */
+export function photoUrl(key: string | null | undefined): string | null {
+  return isPhotoKey(key) ? `/api/photos/${key}` : null;
+}
+
+export type ReadPhotoResult =
+  | { ok: true; bytes: Buffer }
+  | { ok: false; reason: "missing" | "unavailable" };
+
+/** Reads a stored photo, resized to at most `width` pixels, as WebP. */
+export async function readPhoto(key: string, width: number): Promise<ReadPhotoResult> {
   const missing = missingStorageVars();
   if (missing.length > 0) {
-    console.error(`Signing photo URL failed: missing ${missing.join(", ")}`);
-    return null;
+    console.error(`Reading photo failed: missing ${missing.join(", ")}`);
+    return { ok: false, reason: "unavailable" };
   }
   try {
-    return await getSignedUrl(s3(), new GetObjectCommand({ Bucket: BUCKET, Key: key }), {
-      expiresIn: URL_TTL_SECONDS,
-    });
+    const object = await s3().send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    if (!object.Body) return { ok: false, reason: "missing" };
+    return { ok: true, bytes: await toWebp(await object.Body.transformToByteArray(), width) };
   } catch (error) {
-    console.error("Signing photo URL failed", error);
-    return null;
+    if (error instanceof Error && error.name === "NoSuchKey") return { ok: false, reason: "missing" };
+    console.error("Reading photo failed", error);
+    return { ok: false, reason: "unavailable" };
   }
 }
 

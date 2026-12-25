@@ -81,20 +81,21 @@ function AdminPanelLink() {
 
 function OwnShopCta() {
   return (
-    <section
-      aria-label="Register a shop"
-      className="flex items-center gap-3 rounded-card bg-brand-100 p-4"
+    <Link
+      href="/seller/register-shop"
+      className="flex items-center gap-3 rounded-card bg-brand-100 p-4 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600">
         <Store aria-hidden="true" className="size-5" />
       </span>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-body font-extrabold text-brand-700">Own a food shop?</p>
-        <p className="text-caption font-medium text-ink-600">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-body font-extrabold text-brand-700">Own a food shop?</span>
+        <span className="text-caption font-medium text-ink-600">
           Register your shop to post extra food for buyers nearby.
-        </p>
-      </div>
-    </section>
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-brand-700" />
+    </Link>
   );
 }
 
