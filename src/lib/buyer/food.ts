@@ -5,28 +5,18 @@
  * shape that the finished buyer components expect (`FoodListing`).
  */
 
-import { and, count, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, ne, sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listings as listingsTable, shops } from "@/db/schema";
 import { isUuid } from "@/lib/api/validation";
+import { isOnOffer } from "@/lib/listing";
 import { attachListingPhotos } from "@/lib/photos";
+import { shopTypes, type ShopTypeSlug } from "@/lib/seller/form-shared";
+import { formatShopDateTime, shopDayLabel } from "@/lib/time";
 
-export type FoodCategory =
-  | "bakery"
-  | "restaurant"
-  | "grocery"
-  | "tea-shop"
-  | "cake-shop"
-  | "other";
-
-export const foodCategories: { slug: FoodCategory; label: string }[] = [
-  { slug: "bakery", label: "Bakery" },
-  { slug: "restaurant", label: "Restaurant" },
-  { slug: "grocery", label: "Grocery" },
-  { slug: "tea-shop", label: "Tea shop" },
-  { slug: "cake-shop", label: "Cake shop" },
-  { slug: "other", label: "Other" },
-];
+/** Buyers filter by exactly the shop types that sellers choose from. */
+export type FoodCategory = ShopTypeSlug;
+export const foodCategories: readonly { slug: FoodCategory; label: string }[] = shopTypes;
 
 export type FoodShop = {
   name: string;
@@ -37,13 +27,21 @@ export type FoodShop = {
 export type FoodListing = {
   id: string;
   shopId: string;
-  distanceMeters: number;
+  /** Null when the buyer's or the shop's location isn't known. */
+  distanceMeters: number | null;
   name: string;
   /** Prices in kyats. Both are null for free food. */
   price: number | null;
   originalPrice: number | null;
   quantityLeft: number;
+  /** Myanmar time, e.g. "8:30 PM", with the date when it isn't today. */
   pickupUntil: string;
+  /** "Today", "Tomorrow" or "Dec 27". */
+  pickupDay: string;
+  /** The exact pick-up deadline, for the countdown. */
+  pickupUntilIso: string;
+  /** Not sold out, but no longer on offer (e.g. the pick-up time has passed). */
+  ended: boolean;
   updatedLabel: string;
   /** Written by the shop. Empty when the shop listed none. */
   allergens: string[];
@@ -118,10 +116,7 @@ export function shopFor(listing: FoodListing): FoodShop {
 
 function timeLabel(value: Date | string | null): string | null {
   if (!value) return null;
-  return new Date(value).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatShopDateTime(new Date(value));
 }
 
 function updatedLabel(value: Date): string {
@@ -131,6 +126,17 @@ function updatedLabel(value: Date): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `Updated ${hours} h ago`;
   return `Updated ${Math.round(hours / 24)} d ago`;
+}
+
+/** Nearest first; unknown distances last. Ties keep their order. */
+export function byDistance(
+  a: { distanceMeters: number | null },
+  b: { distanceMeters: number | null },
+): number {
+  if (a.distanceMeters === null || b.distanceMeters === null) {
+    return Number(a.distanceMeters === null) - Number(b.distanceMeters === null);
+  }
+  return a.distanceMeters - b.distanceMeters;
 }
 
 function haversineMeters(
@@ -150,7 +156,7 @@ function haversineMeters(
 }
 
 function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latitude: number; longitude: number }): FoodListingWithShop {
-  let distanceMeters = 0;
+  let distanceMeters: number | null = null;
   if (
     buyerCoords &&
     shop.latitude !== null &&
@@ -172,6 +178,9 @@ function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latit
     originalPrice: listing.originalPrice === null ? null : Number(listing.originalPrice),
     quantityLeft: Number(listing.quantityLeft),
     pickupUntil: timeLabel(listing.pickupUntil) ?? "",
+    pickupDay: shopDayLabel(listing.pickupUntil),
+    pickupUntilIso: listing.pickupUntil.toISOString(),
+    ended: listing.quantityLeft > 0 && !isOnOffer(listing),
     updatedLabel: updatedLabel(new Date(listing.updatedAt)),
     allergens: listing.allergens ?? [],
     soldOutAt: timeLabel(listing.soldOutAt),
@@ -183,7 +192,7 @@ function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latit
   };
 }
 
-/** All listings for one shop, ready for the buyer shop profile. */
+/** Food one shop has on offer right now, ready for the buyer shop profile. */
 export async function getListingsForShop(
   shopId: string,
   buyerCoords?: { latitude: number; longitude: number },
@@ -195,7 +204,15 @@ export async function getListingsForShop(
     .select({ listing: listingsTable, shop: shops })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(eq(listingsTable.shopId, shopId), eq(shops.isApproved, true)));
+    .where(
+      and(
+        eq(listingsTable.shopId, shopId),
+        eq(listingsTable.status, "available"),
+        gt(listingsTable.quantityLeft, 0),
+        gt(listingsTable.pickupUntil, sql`now()`),
+        eq(shops.isApproved, true),
+      ),
+    );
 
   return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
 }
@@ -256,7 +273,7 @@ export async function findFoodById(
   return food;
 }
 
-/** Looks up a listing for the sold-out screen, regardless of availability. */
+/** Looks up a listing for the sold-out / time-ended screen, regardless of availability. */
 export async function findSoldOutFoodById(
   id: string,
   buyerCoords?: { latitude: number; longitude: number },
@@ -278,7 +295,7 @@ export async function findSoldOutFoodById(
   return food;
 }
 
-/** Other food still available, nearest first, for the sold-out screen. */
+/** Other food still available, nearest first (or newest, without a location), for the sold-out screen. */
 export async function findSimilarFood(
   listingOrId: FoodListing | string,
   limit: number,
@@ -301,9 +318,12 @@ export async function findSimilarFood(
         ne(listingsTable.id, id),
       ),
     )
-    .limit(limit);
+    .orderBy(desc(listingsTable.createdAt));
 
-  return attachListingPhotos(rows.map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords)));
+  const nearest = rows
+    .map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords))
+    .sort(byDistance);
+  return attachListingPhotos(nearest.slice(0, limit));
 }
 
 /** Food still available to pick up, per tab, for the tab counters. */
@@ -387,21 +407,13 @@ export async function findNearbyFood(
     .select({ listing: listingsTable, shop: shops })
     .from(listingsTable)
     .innerJoin(shops, eq(listingsTable.shopId, shops.id))
-    .where(and(...conditions));
+    .where(and(...conditions))
+    .orderBy(desc(listingsTable.createdAt));
 
-  const mapped = rows.map(({ listing, shop }) =>
-    toFoodListing(listing, shop, buyerCoords),
-  );
-
-  if (buyerCoords) {
-    mapped.sort((a, b) => a.distanceMeters - b.distanceMeters);
-  } else {
-    // fall back to newest first
-    mapped.sort(
-      (a, b) =>
-        new Date(b.updatedLabel).getTime() - new Date(a.updatedLabel).getTime(),
-    );
-  }
+  // Without a buyer location every distance is null, so newest first stays.
+  const mapped = rows
+    .map(({ listing, shop }) => toFoodListing(listing, shop, buyerCoords))
+    .sort(byDistance);
 
   const offset = filters.offset ?? 0;
   const limit = filters.limit ?? 50;

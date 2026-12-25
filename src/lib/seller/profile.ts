@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { isOnOffer } from "@/lib/listing";
 import { getCurrentShopId } from "./context";
 
 export type SellerProfile = {
@@ -70,14 +71,14 @@ export async function getSellerProfile(): Promise<SellerProfile> {
       id: listings.id,
       quantityLeft: listings.quantityLeft,
       status: listings.status,
+      pickupUntil: listings.pickupUntil,
     })
     .from(listings)
     .where(eq(listings.shopId, s.id));
 
-  const livePosts = shopListings.filter(
-    (l) => l.status === "available" && Number(l.quantityLeft) > 0,
-  ).length;
-  const itemsLeft = shopListings.reduce(
+  const live = shopListings.filter((l) => isOnOffer(l));
+  const livePosts = live.length;
+  const itemsLeft = live.reduce(
     (sum: number, l) => sum + Number(l.quantityLeft),
     0,
   );

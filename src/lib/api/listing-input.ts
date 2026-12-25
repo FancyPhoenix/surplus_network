@@ -1,5 +1,4 @@
 import {
-  dateValue,
   integerBetween,
   isSellingKind,
   nonNegativeNumber,
@@ -8,6 +7,7 @@ import {
   stringArray,
   type JsonObject,
 } from "./validation";
+import { readPickupTime } from "@/lib/time";
 
 export type ListingPayload = {
   kind: "discount" | "free";
@@ -39,10 +39,8 @@ export function parseListingPayload(body: JsonObject): ParseResult {
     return { ok: false, error: "Quantity must be a whole number between 0 and 99." };
   }
 
-  const pickupUntil = dateValue(body.pickupUntil);
-  if (!pickupUntil) {
-    return { ok: false, error: "Enter a valid pick-up time." };
-  }
+  const pickup = readPickupTime(body.pickupUntil);
+  if (!pickup.ok) return { ok: false, error: pickup.message };
 
   const allergens = stringArray(body.allergens ?? []);
   if (allergens === null) {
@@ -80,7 +78,7 @@ export function parseListingPayload(body: JsonObject): ParseResult {
       price: isDiscount ? price : null,
       originalPrice,
       quantity,
-      pickupUntil,
+      pickupUntil: pickup.date,
       allergens,
       description: description ?? null,
       safeToEat: !isDiscount && body.safeToEat,

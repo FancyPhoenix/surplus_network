@@ -18,6 +18,7 @@ import Link from "next/link";
 import { StoredPhoto } from "@/components/stored-photo";
 import { categoryLabel, isFree, shopFor } from "@/lib/buyer/food";
 import type { FoodListing } from "@/lib/buyer/food";
+import { allergenNote } from "@/lib/seller/form-shared";
 import { discountPercent, formatDistance, formatKyat } from "@/lib/format";
 import { TimeLeft } from "../time-left";
 
@@ -73,7 +74,7 @@ export function FoodPhoto({
       {soldOut ? (
         <p className="absolute top-[calc(50%+35px)] left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-ink-900 px-4 py-2 text-body font-extrabold whitespace-nowrap text-white lg:top-[calc(50%+83px)]">
           <CircleX aria-hidden="true" className="size-4" />
-          SOLD OUT
+          {listing.ended ? "TIME ENDED" : "SOLD OUT"}
         </p>
       ) : (
         <p className="absolute bottom-5 left-4 rounded-[10px] bg-brand-600 px-3 py-1.5 text-body font-extrabold text-white lg:top-5 lg:bottom-auto lg:left-5 lg:px-3.5 lg:py-1.75 lg:text-button">
@@ -109,13 +110,15 @@ function ShopLine({ listing, muted }: { listing: FoodListing; muted?: boolean })
           className="size-3.25 shrink-0 text-brand-600"
         />
       </p>
-      <p
-        className={`flex shrink-0 items-center gap-0.75 text-caption font-bold ${muted ? "text-ink-400" : "text-brand-700"}`}
-      >
-        <MapPin aria-hidden="true" className="size-3" />
-        {formatDistance(listing.distanceMeters)}
-        <span className="sr-only"> away</span>
-      </p>
+      {listing.distanceMeters !== null && (
+        <p
+          className={`flex shrink-0 items-center gap-0.75 text-caption font-bold ${muted ? "text-ink-400" : "text-brand-700"}`}
+        >
+          <MapPin aria-hidden="true" className="size-3" />
+          {formatDistance(listing.distanceMeters)}
+          <span className="sr-only"> away</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -155,9 +158,7 @@ export function FoodInfoCard({ listing }: { listing: FoodListing }) {
 
       <div className="flex flex-col gap-0.5 rounded-xl bg-warn-100 px-3 py-2.5">
         <p className="text-body-sm font-extrabold text-ink-900">
-          {allergens.length > 0
-            ? `Allergens: ${allergens.join(", ")}`
-            : "No allergens listed"}
+          {allergenNote(allergens)}
         </p>
         <p className="text-micro font-medium text-ink-600">
           Written by the shop. If you have a serious allergy, ask at the
@@ -219,9 +220,9 @@ export function LiveStatusCard({ listing }: { listing: FoodListing }) {
           <p className="text-body font-bold text-ink-900">
             Pick up by {listing.pickupUntil}
           </p>
-          <p className="text-caption font-medium text-ink-600">Today</p>
+          <p className="text-caption font-medium text-ink-600">{listing.pickupDay}</p>
         </div>
-        <TimeLeft until={listing.pickupUntil} />
+        <TimeLeft until={listing.pickupUntilIso} />
       </div>
 
       <p className="flex items-center gap-1.5 text-micro font-medium text-ink-600">
@@ -273,9 +274,11 @@ export function ShopCard({ listing }: { listing: FoodListing }) {
           <p className="text-body-sm font-semibold text-ink-900">
             {shop.address}
           </p>
-          <p className="text-caption font-medium text-ink-600">
-            {formatDistance(listing.distanceMeters)} away
-          </p>
+          {listing.distanceMeters !== null && (
+            <p className="text-caption font-medium text-ink-600">
+              {formatDistance(listing.distanceMeters)} away
+            </p>
+          )}
         </div>
       </div>
     </section>
@@ -359,16 +362,20 @@ export function ReportLink({
 export function SoldOutBanner({ listing }: { listing: FoodListing }) {
   return (
     <section
-      aria-label="Sold out"
+      aria-label={listing.ended ? "Pick-up time ended" : "Sold out"}
       className="flex flex-col gap-1.5 rounded-card border border-danger-500 bg-danger-100 px-4 py-3.5"
     >
       <p className="flex items-center gap-2 text-button text-danger-600">
         <CircleX aria-hidden="true" className="size-5 shrink-0 text-danger-500" />
-        This just sold out
+        {listing.ended ? "No longer available" : "This just sold out"}
       </p>
       <p className="text-body-sm font-medium text-ink-600">
-        The last one was collected at {listing.soldOutAt}. Sorry you missed it
-        — there’s more good food close by.
+        {listing.ended
+          ? "Pick-up for this food has ended."
+          : listing.soldOutAt
+            ? `The last one was collected at ${listing.soldOutAt}.`
+            : "The last one has been collected."}{" "}
+        Sorry you missed it — there’s more good food close by.
       </p>
       <p className="flex items-center gap-1 text-micro font-medium text-ink-600">
         <RefreshCw aria-hidden="true" className="size-2.75" />
@@ -401,7 +408,7 @@ export function MutedFoodInfoCard({ listing }: { listing: FoodListing }) {
       </p>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="rounded-full bg-ink-100 px-2 py-0.75 text-micro font-bold text-ink-400">
-          0 left
+          {listing.ended ? "Ended" : "0 left"}
         </span>
         <p className="flex items-center gap-1 text-caption font-medium text-ink-400">
           <Clock aria-hidden="true" className="size-3.25 shrink-0" />

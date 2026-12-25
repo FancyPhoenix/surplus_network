@@ -23,6 +23,36 @@ export function isAllergen(value: unknown): value is AllergenSlug {
   return allergenOptions.some((allergen) => allergen.slug === value);
 }
 
+export const OTHER_ALLERGENS_MAX = 200;
+
+/**
+ * The allergens to store: chip slugs plus anything typed under "Other
+ * allergens" (comma-separated). Naming another allergen overrides "None known".
+ */
+export function combineAllergens(slugs: AllergenSlug[], other: string): string[] {
+  const typed = other.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
+  const chips = typed.length > 0 ? slugs.filter((slug) => slug !== "none") : slugs;
+  return [...new Set([...chips, ...typed])];
+}
+
+/** Splits stored allergens back into chips and the "Other allergens" text. */
+export function splitAllergens(stored: string[]): { chips: AllergenSlug[]; other: string } {
+  return {
+    chips: stored.filter(isAllergen),
+    other: stored.filter((item) => !isAllergen(item)).join(", "),
+  };
+}
+
+/** What buyers read, e.g. "Allergens: Wheat, Milk, sesame". */
+export function allergenNote(stored: string[]): string {
+  const named = stored.filter((item) => item !== "none");
+  if (named.length === 0) return stored.length > 0 ? "No known allergens" : "No allergens listed";
+  const labels = named.map(
+    (item) => allergenOptions.find(({ slug }) => slug === item)?.label ?? item,
+  );
+  return `Allergens: ${labels.join(", ")}`;
+}
+
 /** Photo constraints shared by the file input and the server action. */
 const FOOD_PHOTO_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"] as const;
 const FOOD_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".jpe", ".png", ".webp"] as const;
@@ -58,33 +88,57 @@ export type PostFoodState = {
 
 export const initialPostFoodState: PostFoodState = { status: "idle" };
 
-/** Example values from the two "Post food" screens. */
+/** What the "Post food" form starts with. */
+export type PostFoodDraft = {
+  kind: SellingType;
+  name: string;
+  normalPrice: string;
+  yourPrice: string;
+  quantity: number;
+  allergens: AllergenSlug[];
+  otherAllergens: string;
+  description: string;
+};
+
+export const emptyPostFoodDraft: PostFoodDraft = {
+  kind: "discount",
+  name: "",
+  normalPrice: "",
+  yourPrice: "",
+  quantity: 1,
+  allergens: [],
+  otherAllergens: "",
+  description: "",
+};
+
+/** Example text (placeholders only) and labels for the two "Post food" screens. */
 export const postFoodDemo = {
   discount: {
     name: "Chicken puff pastry box (4 pcs)",
     normalPrice: "3,500",
     yourPrice: "1,500",
-    quantity: 4,
-    quantityLabel: "Boxes available",
+    quantityLabel: "Quantity available",
   },
   free: {
     name: "Day-old bread loaves (3 pcs)",
-    quantity: 3,
-    quantityLabel: "Loaves available",
+    quantityLabel: "Quantity available",
   },
-  pickupTime: "Today, 8:30 PM",
-  allergens: ["wheat", "egg", "milk"] as AllergenSlug[],
   descriptionPlaceholder: "e.g. Baked this morning, still crispy",
 };
 
+/** Whole-kyat digits. Drops decimals first: the database returns "1500.00". */
+function ksDigits(value: string): string {
+  return value.trim().replace(/\.\d{0,2}$/, "").replace(/\D/g, "");
+}
+
 /** Digits only, so comma-formatted prices can be used in calculations. */
 export function parseKs(value: string): number {
-  const digits = value.replace(/\D/g, "");
+  const digits = ksDigits(value);
   return digits === "" ? 0 : Number(digits);
 }
 
 export function formatKs(value: string): string {
-  const digits = value.replace(/\D/g, "");
+  const digits = ksDigits(value);
   return digits === "" ? "" : Number(digits).toLocaleString("en-US");
 }
 
@@ -107,12 +161,12 @@ export type PostFoodInput = {
   photo: File;
   quantity: number;
   quantityLabel: string;
-  pickupTime: string;
-  allergens: AllergenSlug[];
+  pickupUntil: Date;
+  /** From combineAllergens(): chips and typed allergens together. */
+  allergens: string[];
   normalPrice?: number;
   yourPrice?: number;
   safeToEat?: boolean;
-  otherAllergens?: string;
   description?: string;
 };
 
@@ -199,6 +253,7 @@ export type SellerEditFood = {
   yourPrice: string;
   quantity: number;
   quantityLabel: string;
+  /** Myanmar time, as a datetime-local input value. */
   pickupTime: string;
   allergens: AllergenSlug[];
   otherAllergens: string;
@@ -235,9 +290,9 @@ export type EditFoodInput = {
   safeToEat?: boolean;
   quantity: number;
   quantityLabel: string;
-  pickupTime: string;
-  allergens: AllergenSlug[];
-  otherAllergens?: string;
+  pickupUntil: Date;
+  /** From combineAllergens(): chips and typed allergens together. */
+  allergens: string[];
   description?: string;
 };
 

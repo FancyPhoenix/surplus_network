@@ -36,7 +36,7 @@ export default async function FoodDetailPage({
   const listing = (await findFoodById(id, coords)) ?? (await findSoldOutFoodById(id, coords));
   if (!listing) notFound();
 
-  if (isSoldOut(listing)) {
+  if (isSoldOut(listing) || listing.ended) {
     const similar = await findSimilarFood(listing.id, 3, coords);
 
     return (
@@ -65,7 +65,7 @@ export default async function FoodDetailPage({
                 Similar food nearby
               </h2>
               <p className="text-caption font-medium text-ink-600 lg:text-body-sm">
-                Still available · nearest first
+                {coords ? "Still available · nearest first" : "Still available"}
               </p>
             </div>
             <ul className="grid gap-4 lg:grid-cols-3 lg:gap-6">

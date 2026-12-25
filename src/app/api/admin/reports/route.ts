@@ -24,6 +24,7 @@ export async function GET() {
       resolvedAt: reports.resolvedAt,
       resolvedAction: reports.resolvedAction,
       listingName: listings.name,
+      listingStatus: listings.status,
       shopId: shops.id,
       shopName: shops.name,
     })

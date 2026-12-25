@@ -1,0 +1,98 @@
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { submitReport } from "@/app/(buyer)/food/[id]/report/actions";
+import { shopTypes } from "@/lib/seller/form-shared";
+import { byDistance, categoryLabel, findNearbyFood, parseFoodFilters } from "./food";
+import { shopCategoryChips } from "./shops";
+
+const LISTING_ID = "22222222-2222-4222-8222-222222222222";
+let rows: unknown[] = [];
+let orderedBy: SQL[] = [];
+const saveReport = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock("@/db", () => ({
+  getDb: () => ({
+    select: () => {
+      const query: Record<string, unknown> = {
+        then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+      };
+      for (const name of ["from", "innerJoin", "where", "limit"]) query[name] = () => query;
+      query.orderBy = (order: SQL) => {
+        orderedBy.push(order);
+        return query;
+      };
+      return query;
+    },
+  }),
+}));
+vi.mock("@/lib/photos", () => ({ attachListingPhotos: async <T>(items: T) => items }));
+vi.mock("@/lib/seller/context", () => ({}));
+vi.mock("@/lib/reports", () => ({ saveReport }));
+vi.mock("./context", () => ({ getCurrentBuyerId: async () => "buyer-1" }));
+
+const row = (name: string, latitude: string | null, changes: object = {}) => ({
+  listing: {
+    id: LISTING_ID, shopId: "s", name, kind: "discount", price: "1500.00", originalPrice: "3500.00",
+    quantityLeft: 2, status: "available", pickupUntil: new Date(Date.now() + 3_600_000),
+    updatedAt: new Date(), soldOutAt: null, allergens: [], ...changes,
+  },
+  shop: { name: "Shop", category: "mini-mart", address: "Yangon", isApproved: true, latitude, longitude: latitude && "96.1" },
+});
+const filters = parseFoodFilters({});
+
+beforeEach(() => {
+  rows = [];
+  orderedBy = [];
+  saveReport.mockClear();
+});
+
+describe("distance and order", () => {
+  it("without a buyer location, gives no distance and keeps newest first", async () => {
+    rows = [row("new", "16.9"), row("old", "16.8")];
+    const food = await findNearbyFood(filters);
+    expect(food.map((f) => [f.name, f.distanceMeters])).toEqual([["new", null], ["old", null]]);
+    expect(new PgDialect().sqlToQuery(orderedBy[0]).sql).toBe('"listings"."created_at" desc');
+  });
+
+  it("with one, sorts nearest first and unknown distances last", async () => {
+    rows = [row("unknown", null), row("far", "16.9"), row("near", "16.8")];
+    const food = await findNearbyFood(filters, { latitude: 16.8, longitude: 96.1 });
+    expect(food.map((f) => f.name)).toEqual(["near", "far", "unknown"]);
+    expect(food[0].distanceMeters).toBe(0);
+    expect(byDistance({ distanceMeters: null }, { distanceMeters: null })).toBe(0);
+  });
+});
+
+it("lets buyers filter by every shop type sellers can choose", () => {
+  for (const { slug, label } of shopTypes) {
+    expect(parseFoodFilters({ category: slug }).category).toBe(slug);
+    expect(categoryLabel(slug)).toBe(label);
+    expect(shopCategoryChips.map((chip) => chip.slug)).toContain(slug);
+  }
+});
+
+describe("reporting", () => {
+  const send = () => {
+    const form = new FormData();
+    form.set("reason", "not-available");
+    return submitReport(LISTING_ID, { status: "idle" }, form);
+  };
+
+  it.each([
+    ["sold-out", { quantityLeft: 0, status: "sold_out" }],
+    ["expired", { pickupUntil: new Date(0) }],
+  ])("accepts reports about %s food", async (_label, changes) => {
+    rows = [row("Bread", "16.8", changes)];
+    expect(await send()).toEqual({ status: "sent" });
+    expect(saveReport).toHaveBeenCalledWith(
+      expect.objectContaining({ listingId: LISTING_ID, reporterId: "buyer-1", reason: "not-available" }),
+    );
+  });
+
+  it("refuses reports about hidden food", async () => {
+    rows = [row("Bread", "16.8", { status: "archived" })];
+    expect((await send()).status).toBe("error");
+    expect(saveReport).not.toHaveBeenCalled();
+  });
+});

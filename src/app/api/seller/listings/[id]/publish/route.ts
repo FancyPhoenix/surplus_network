@@ -2,6 +2,7 @@ import { getDb } from "@/db";
 import { listings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
+import { isHiddenByReports } from "@/lib/reports";
 import { requireShopManager } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,10 @@ export async function PATCH(
 
   if (listing.status === "available") {
     return jsonError("Listing is already published.", 400);
+  }
+
+  if (await isHiddenByReports(id)) {
+    return jsonError("This listing was hidden after buyer reports. Only our team can restore it.", 403);
   }
 
   const updated = await db

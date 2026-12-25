@@ -32,9 +32,6 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
   }
 
   const isDiscount = input.kind === "discount";
-  const pickupUntil = Number.isNaN(new Date(input.pickupTime).getTime())
-    ? new Date()
-    : new Date(input.pickupTime);
 
   const upload = await uploadPhoto(input.photo, "listings", input.shopId);
   if (!upload.ok) return { ok: false, message: upload.message };
@@ -53,7 +50,7 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
           quantityAvailable: input.quantity,
           quantityLeft: input.quantity,
           status: "available",
-          pickupUntil,
+          pickupUntil: input.pickupUntil,
           allergens: input.allergens,
           description: input.description ?? null,
           safeToEat: !isDiscount && (input.safeToEat ?? false),

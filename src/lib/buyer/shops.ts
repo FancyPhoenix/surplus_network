@@ -10,8 +10,15 @@ import { isUuid } from "@/lib/api/validation";
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
 import { eq, and, ilike, count, sql, type SQL, gt } from "drizzle-orm";
-import { categoryLabel, getListingsForShop, type FoodListingWithShop } from "./food";
+import {
+  byDistance,
+  categoryLabel,
+  foodCategories,
+  getListingsForShop,
+  type FoodListingWithShop,
+} from "./food";
 import { shopPhotoUrl } from "@/lib/photos";
+import { isCurrentShop } from "@/lib/seller/context";
 
 export type ShopCategoryFilter = string | "all";
 
@@ -25,8 +32,9 @@ export type ShopSummary = {
   name: string;
   category: string;
   categoryLabel: string;
-  distanceMeters: number;
-  distance: string;
+  /** Null when the buyer's or the shop's location isn't known. */
+  distanceMeters: number | null;
+  distance: string | null;
   availableCount: number;
   approved: boolean;
   /** Short-lived signed URL of the shop photo; null shows the placeholder. */
@@ -40,7 +48,8 @@ export type ShopProfileData = {
   approved: boolean;
   mealsRescued: number;
   address: string;
-  distance: string;
+  /** Null when the buyer's or the shop's location isn't known. */
+  distance: string | null;
   listings: FoodListingWithShop[];
   /** Short-lived signed URL of the shop photo; null shows the placeholder. */
   photoUrl: string | null;
@@ -77,12 +86,7 @@ export const shopCategoryChips: {
   label: string;
 }[] = [
   { slug: "all", label: "All" },
-  { slug: "bakery", label: "Bakery" },
-  { slug: "restaurant", label: "Restaurant" },
-  { slug: "grocery", label: "Grocery" },
-  { slug: "tea-shop", label: "Tea shop" },
-  { slug: "cake-shop", label: "Cake shop" },
-  { slug: "other", label: "Other" },
+  ...foodCategories,
 ];
 
 function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -97,7 +101,7 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 }
 
 function toShopSummary(shop: { id: string; name: string; category: string; isApproved: boolean; latitude: string | null; longitude: string | null }, availableCount: number, photoUrl: string | null, buyerCoords?: { latitude: number; longitude: number }): ShopSummary {
-  let distanceMeters = 0;
+  let distanceMeters: number | null = null;
   if (buyerCoords && shop.latitude !== null && shop.longitude !== null) {
     distanceMeters = haversineMeters(buyerCoords.latitude, buyerCoords.longitude, Number(shop.latitude), Number(shop.longitude));
   }
@@ -107,7 +111,7 @@ function toShopSummary(shop: { id: string; name: string; category: string; isApp
     category: shop.category,
     categoryLabel: categoryLabel(shop.category),
     distanceMeters,
-    distance: formatDistance(distanceMeters),
+    distance: distanceMeters === null ? null : formatDistance(distanceMeters),
     availableCount,
     approved: shop.isApproved,
     photoUrl,
@@ -159,7 +163,7 @@ async function listShopsFromDb({ query, category }: ShopFilters, buyerCoords?: {
       toShopSummary(shop, countsMap.get(shop.id) ?? 0, await shopPhotoUrl(shop), buyerCoords),
     ),
   );
-  return summaries.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return summaries.sort((a, b) => byDistance(a, b) || a.name.localeCompare(b.name));
 }
 
 async function getShopProfileFromDb(
@@ -186,10 +190,12 @@ async function getShopProfileFromDb(
     .limit(1);
 
   if (shop.length === 0) return undefined;
+  // Until it is approved, only the shop's own team can preview its page.
+  if (!shop[0].isApproved && !(await isCurrentShop(shop[0].id))) return undefined;
 
   const shopListings = await getListingsForShop(shopId, buyerCoords);
 
-  let distanceMeters = 0;
+  let distanceMeters: number | null = null;
   if (
     buyerCoords &&
     shop[0].latitude !== null &&
@@ -210,7 +216,7 @@ async function getShopProfileFromDb(
     approved: shop[0].isApproved,
     mealsRescued: 0,
     address: shop[0].address,
-    distance: formatDistance(distanceMeters),
+    distance: distanceMeters === null ? null : formatDistance(distanceMeters),
     listings: shopListings,
     photoUrl: await shopPhotoUrl(shop[0]),
   };

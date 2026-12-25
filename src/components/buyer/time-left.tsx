@@ -2,15 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Minutes from now until a time like "7:00 PM" today, in the viewer's time zone. */
-function minutesUntil(time: string) {
-  const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(time);
-  if (!match) return null;
-
-  const target = new Date();
-  const hours = (Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0);
-  target.setHours(hours, Number(match[2]), 0, 0);
-  return Math.floor((target.getTime() - Date.now()) / 60_000);
+/** Whole minutes from now until an ISO timestamp. */
+function minutesUntil(iso: string) {
+  return Math.floor((new Date(iso).getTime() - Date.now()) / 60_000);
 }
 
 function subscribe(onTick: () => void) {

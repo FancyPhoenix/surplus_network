@@ -17,6 +17,7 @@ const getNeonAuthProxy = () =>
       "/shops",
       "/food",
       "/profile/how-it-works",
+      "/terms",
       // Read-only public data behind the public pages above. Routes under these
       // paths that change data (e.g. POST .../reviews) check the session themselves.
       "/api/buyer/food",

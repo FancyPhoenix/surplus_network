@@ -10,7 +10,9 @@ import {
   Store,
 } from "lucide-react";
 
-type RawReport = {
+import { REPORTS_TO_HIDE } from "@/lib/buyer/report";
+
+export type RawReport = {
   id: string;
   listingId: string;
   reporterId: string;
@@ -18,6 +20,7 @@ type RawReport = {
   details?: string | null;
   createdAt: string;
   listingName?: string | null;
+  listingStatus?: string | null;
   shopName?: string | null;
   shopId?: string | null;
   resolvedAt?: string | null;
@@ -33,6 +36,8 @@ type Report = {
   hidden: boolean;
   resolved: boolean;
   removed: boolean;
+  dismissed: boolean;
+  resolvedAt: string | null;
   summary: string;
   price: string;
   previousPrice?: string;
@@ -51,17 +56,24 @@ const EMPTY_REPORT: Report = {
   hidden: false,
   resolved: false,
   removed: false,
+  dismissed: false,
+  resolvedAt: null,
   summary: "",
   price: "",
   reportIds: [],
   reports: [],
 };
 
-function groupReports(raw: RawReport[]): Report[] {
+/**
+ * One entry per listing. Reports still waiting for a check are grouped apart
+ * from resolved ones, so new reports on a restored listing show as open.
+ */
+export function groupReports(raw: RawReport[]): Report[] {
   const byListing = new Map<string, Report>();
 
   for (const r of raw) {
-    const existing = byListing.get(r.listingId);
+    const groupId = r.resolvedAt ? `${r.listingId}:resolved` : r.listingId;
+    const existing = byListing.get(groupId);
     const summaryPart = r.reason;
     const notePart = r.details ?? "";
     const timePart = new Date(r.createdAt).toLocaleString([], {
@@ -72,15 +84,19 @@ function groupReports(raw: RawReport[]): Report[] {
     });
 
     if (!existing) {
-      byListing.set(r.listingId, {
-        id: r.listingId,
+      byListing.set(groupId, {
+        id: groupId,
         listing: r.listingName ?? "Unknown listing",
         shop: r.shopName ?? r.shopId ?? "Unknown shop",
         submitted: timePart,
         count: 1,
-        hidden: r.resolvedAction === "hide" || r.resolvedAction === "remove",
+        hidden: r.resolvedAt
+          ? r.resolvedAction === "hide" || r.resolvedAction === "remove"
+          : r.listingStatus === "archived",
         resolved: !!r.resolvedAt,
         removed: r.resolvedAction === "remove",
+        dismissed: r.resolvedAction === "dismiss",
+        resolvedAt: r.resolvedAt ?? null,
         summary: summaryPart,
         price: "",
         reportIds: [r.id],
@@ -91,10 +107,12 @@ function groupReports(raw: RawReport[]): Report[] {
       existing.reportIds.push(r.id);
       existing.reports.push({ reason: summaryPart, note: notePart, reportedAt: timePart });
       existing.summary = `${existing.reports.map((x) => x.reason).join(", ")}`;
-      if (r.resolvedAt) {
-        existing.resolved = true;
+      // The latest decision is the one that stands.
+      if (r.resolvedAt && r.resolvedAt > (existing.resolvedAt ?? "")) {
+        existing.resolvedAt = r.resolvedAt;
         existing.hidden = r.resolvedAction === "hide" || r.resolvedAction === "remove";
         existing.removed = r.resolvedAction === "remove";
+        existing.dismissed = r.resolvedAction === "dismiss";
       }
     }
   }
@@ -105,7 +123,7 @@ function groupReports(raw: RawReport[]): Report[] {
 }
 
 export function ReportsReview() {
-  const [filter, setFilter] = useState<Filter>("hidden");
+  const [filter, setFilter] = useState<Filter>("open");
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [mobileDetail, setMobileDetail] = useState(false);
@@ -124,6 +142,7 @@ export function ReportsReview() {
         ? reports.filter((report) => !report.resolved)
         : reports.filter((report) => report.resolved);
   const selected = reports.find((report) => report.id === selectedId) ?? EMPTY_REPORT;
+  const dismissLabel = selected.count === 1 ? "Dismiss report" : `Dismiss ${selected.count} reports`;
 
   useEffect(() => {
     let cancelled = false;
@@ -175,11 +194,13 @@ export function ReportsReview() {
     }
   }
 
-  async function resolveListing(action: "restore" | "hide" | "remove") {
+  async function resolveListing(action: "restore" | "hide" | "remove" | "dismiss") {
     if (!selected || selected.resolved || selected.id === "") return;
 
     try {
-      for (const reportId of selected.reportIds) {
+      // Removing the listing deletes all its reports, so one call is enough.
+      const reportIds = action === "remove" ? selected.reportIds.slice(0, 1) : selected.reportIds;
+      for (const reportId of reportIds) {
         const res = await fetch(`/api/admin/reports/${reportId}/resolve`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -201,6 +222,7 @@ export function ReportsReview() {
         setReports(groupReports(raw));
       }
 
+      setSelectedId(action === "remove" ? "" : `${selected.id}:resolved`);
       setFilter("resolved");
       setMobileDetail(false);
     } catch (err) {
@@ -296,7 +318,7 @@ export function ReportsReview() {
                           }`}
                         >
                           {report.resolved
-                            ? `${report.removed ? "Removed" : report.hidden ? "Hidden" : "Restored"} · resolved`
+                            ? `${report.removed ? "Removed" : report.hidden ? "Hidden" : report.dismissed ? "Dismissed" : "Restored"} · resolved`
                             : report.hidden
                               ? `Hidden · ${report.count} reports`
                               : `${report.count} reports · still visible`}
@@ -324,8 +346,8 @@ export function ReportsReview() {
 
             {filter !== "resolved" && visibleReports.length > 0 && (
               <p className="mt-3 text-caption leading-5 text-ink-600">
-                Items are hidden automatically after 3 reports from different
-                buyers. Below 3, they stay visible while you check.
+                Items are hidden automatically after {REPORTS_TO_HIDE} reports from different
+                buyers. Below {REPORTS_TO_HIDE}, they stay visible while you check.
               </p>
             )}
           </>
@@ -335,7 +357,7 @@ export function ReportsReview() {
       {selected && selected.id !== "" ? (
         <section
           aria-labelledby="selected-report-title"
-          className={`min-w-0 ${mobileDetail ? "pb-24 lg:pb-0" : "hidden lg:block"}`}
+          className={`min-w-0 ${mobileDetail ? "pb-40 lg:pb-0" : "hidden lg:block"}`}
         >
           <div className="-mx-4 -mt-5 mb-4 flex min-h-14 items-center gap-3 bg-ink-900 px-4 text-white lg:hidden">
             <button
@@ -366,6 +388,15 @@ export function ReportsReview() {
             </div>
             {!selected.resolved && (
               <div className="hidden gap-2 lg:flex">
+                {!selected.hidden && (
+                  <button
+                    type="button"
+                    onClick={() => resolveListing("dismiss")}
+                    className="inline-flex h-10 items-center justify-center rounded-btn border border-ink-200 bg-white px-4 text-body-sm font-bold hover:bg-ink-100"
+                  >
+                    {dismissLabel}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -395,7 +426,9 @@ export function ReportsReview() {
                 ? "Listing removed"
                 : selected.hidden
                   ? "Listing hidden"
-                  : "Listing restored"} · report resolved
+                  : selected.dismissed
+                    ? "Report dismissed"
+                    : "Listing restored"} · report resolved
             </p>
           )}
 
@@ -463,6 +496,15 @@ export function ReportsReview() {
 
           {!selected.resolved && (
             <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-ink-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+              {!selected.hidden && (
+                <button
+                  type="button"
+                  onClick={() => resolveListing("dismiss")}
+                  className="col-span-2 inline-flex min-h-12 w-full items-center justify-center rounded-btn border border-ink-200 bg-white px-3 text-body-sm font-bold hover:bg-ink-100"
+                >
+                  {dismissLabel}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() =>
