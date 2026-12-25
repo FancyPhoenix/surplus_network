@@ -1,8 +1,7 @@
 "use server";
 
-import { findReportableFoodById } from "@/lib/buyer/food";
-import { getDb } from "@/db";
-import { reports } from "@/db/schema";
+import { findSoldOutFoodById } from "@/lib/buyer/food";
+import { saveReport } from "@/lib/reports";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
 import {
   isReportReason,
@@ -18,7 +17,8 @@ export async function submitReport(
   _previous: ReportState,
   formData: FormData,
 ): Promise<ReportState> {
-  const listing = await findReportableFoodById(foodId);
+  // Any post buyers can still open, including sold-out and expired ones.
+  const listing = await findSoldOutFoodById(foodId);
   if (!listing) {
     return { status: "error", message: "This post no longer exists." };
   }
@@ -50,14 +50,14 @@ export async function submitReport(
 
   const buyerId = await getCurrentBuyerId();
   if (!buyerId) {
-    return { status: "error", message: "Buyer profile not found." };
+    return { status: "error", message: "Sign in to send a report." };
   }
 
-  const db = getDb();
-  await db.insert(reports).values({
+  await saveReport({
     listingId: listing.id,
+    listingLabel: `${listing.name} (${listing.shop.name})`,
     reporterId: buyerId,
-    reason: reason as string,
+    reason,
     details: details || null,
   });
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db";
 import {
   categoryLabel,
-  findReportableFoodById,
+  findSoldOutFoodById,
   foodFiltersHref,
   parseFoodFilters,
 } from "./food";
@@ -86,18 +86,18 @@ describe("home feed filters", () => {
 describe("reportable food lookup", () => {
   it("finds sold-out or expired posts so reporting does not 404", async () => {
     mockListingRow("sold_out");
-    const listing = await findReportableFoodById(LISTING_ID);
+    const listing = await findSoldOutFoodById(LISTING_ID);
     expect(listing?.id).toBe(LISTING_ID);
     expect(listing?.shop.name).toBe("Shwe Bakery");
   });
 
   it("still rejects archived posts and unapproved shops", async () => {
     mockListingRow("archived");
-    expect(await findReportableFoodById(LISTING_ID)).toBeNull();
+    expect(await findSoldOutFoodById(LISTING_ID)).toBeNull();
 
     mockListingRow("available", false);
-    expect(await findReportableFoodById(LISTING_ID)).toBeNull();
+    expect(await findSoldOutFoodById(LISTING_ID)).toBeNull();
 
-    expect(await findReportableFoodById("not-a-uuid")).toBeNull();
+    expect(await findSoldOutFoodById("not-a-uuid")).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ const app = new Hono();
 
 app.onError((err: Error, c) => {
   console.error("Function error:", err);
-  return c.json({ error: err.message || "Internal error" }, 500);
+  return c.json({ error: "Internal error" }, 500);
 });
 
 const s3 = new S3Client({
@@ -30,7 +30,8 @@ function getPool(): Pool {
     pool = new Pool({
       connectionString: process.env.DATABASE_URL_UNPOOLED!,
       max: 5,
-      ssl: { rejectUnauthorized: false },
+      // Neon's certificate is publicly trusted, so verify it.
+      ssl: { rejectUnauthorized: true },
     });
   }
   return pool;
@@ -52,10 +53,6 @@ async function verifyToken(authHeader: string | undefined): Promise<string | nul
   } catch {
     return null;
   }
-}
-
-function isError(value: unknown): value is Error {
-  return value instanceof Error;
 }
 
 // Start upload: returns presigned PUT URL
@@ -89,8 +86,8 @@ app.post("/upload/start", async (c) => {
       [userId, key, contentType, size]
     );
   } catch (dbErr: unknown) {
-    const message = isError(dbErr) ? dbErr.message : String(dbErr);
-    return c.json({ error: "DB error: " + message }, 500);
+    console.error("Database error:", dbErr);
+    return c.json({ error: "Internal error" }, 500);
   }
 
   return c.json({ key, url, contentType, size });
@@ -117,8 +114,8 @@ app.post("/upload/complete", async (c) => {
       [key, userId]
     );
   } catch (dbErr: unknown) {
-    const message = isError(dbErr) ? dbErr.message : String(dbErr);
-    return c.json({ error: "DB error: " + message }, 500);
+    console.error("Database error:", dbErr);
+    return c.json({ error: "Internal error" }, 500);
   }
   if (existing.rows.length > 0 && existing.rows[0].status === "ready") {
     return c.json({ ok: true, key, duplicate: true });

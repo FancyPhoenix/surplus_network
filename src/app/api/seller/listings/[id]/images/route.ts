@@ -19,7 +19,7 @@ async function findListing(id: string) {
   return listing;
 }
 
-/** The listing's photos in order, each with a short-lived signed URL. */
+/** The listing's photos in order, each with its address. */
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -44,12 +44,10 @@ export async function GET(
     .where(eq(listingImages.listingId, id))
     .orderBy(asc(listingImages.position), asc(listingImages.createdAt));
 
-  const withUrls = await Promise.all(
-    images.map(async ({ storagePath, ...image }) => ({
-      ...image,
-      url: isPhotoKey(storagePath, "listings", listing.shopId) ? await photoUrl(storagePath) : null,
-    })),
-  );
+  const withUrls = images.map(({ storagePath, ...image }) => ({
+    ...image,
+    url: isPhotoKey(storagePath, "listings", listing.shopId) ? photoUrl(storagePath) : null,
+  }));
 
   return Response.json(withUrls, { headers: { "Cache-Control": "no-store" } });
 }
@@ -116,5 +114,5 @@ export async function POST(
     return jsonError("Failed to add image.", 500);
   }
 
-  return Response.json({ ...image, url: await photoUrl(upload.key) }, { status: 201 });
+  return Response.json({ ...image, url: photoUrl(upload.key) }, { status: 201 });
 }

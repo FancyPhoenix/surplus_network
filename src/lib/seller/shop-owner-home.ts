@@ -1,9 +1,15 @@
+import { cache } from "react";
 import { getDb } from "@/db";
-import { shops, listings } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { shops, listings, reports } from "@/db/schema";
+import { and, desc, eq, gt, isNull, ne, not, sql } from "drizzle-orm";
+import { reportReasons } from "@/lib/buyer/report";
 import { isUuid } from "@/lib/api/validation";
+import { formatShopDateTime, startOfShopDay } from "@/lib/time";
 import { getCurrentShopId } from "./context";
 import { getSellerState } from "./onboarding";
+
+/** The dashboard lists this many ended posts, latest first; the count covers all. */
+export const ENDED_SHOWN = 50;
 
 export type ListingKind = "discount" | "free";
 export type ListingStatus = "live" | "hidden" | "last-one";
@@ -37,7 +43,7 @@ export type EndedListing = {
   kindLabel: string;
   priceLabel?: string;
   originalPriceLabel?: string;
-  statusLabel: "Sold out" | "Time ended";
+  statusLabel: "Sold out" | "Time ended" | "Hidden";
   pickupUntil: string;
   closedLabel: string;
   actionLabel: string;
@@ -156,21 +162,12 @@ function toSellerListing(listing: {
   pickupUntil: Date | string;
   updatedAt: Date | string;
   safeToEat: boolean;
-}): SellerListing {
+}, reportedFor: string[]): SellerListing {
   const kind = listing.kind as ListingKind;
   const quantityLeft = Number(listing.quantityLeft);
-  const isSoldOut = quantityLeft <= 0;
-  const status = listing.status as ListingStatus;
-
-  let statusLabel: string;
-
-  if (isSoldOut) {
-    statusLabel = "Sold out";
-  } else if (quantityLeft === 1) {
-    statusLabel = "Last one";
-  } else {
-    statusLabel = "Live";
-  }
+  // Only listings on offer get here (see isOnOffer).
+  const status: ListingStatus = quantityLeft === 1 ? "last-one" : "live";
+  const statusLabel = quantityLeft === 1 ? "Last one" : "Live";
 
   const priceLabel =
     kind === "discount"
@@ -191,64 +188,79 @@ function toSellerListing(listing: {
     status,
     statusLabel,
     quantity: quantityLeft,
-    pickupUntil: `Pick up until ${new Date(listing.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-    updatedLabel: `Updated ${new Date(listing.updatedAt).toLocaleString()}`,
+    pickupUntil: `Pick up until ${formatShopDateTime(new Date(listing.pickupUntil))}`,
+    updatedLabel: `Updated ${formatShopDateTime(new Date(listing.updatedAt))}`,
+    ...(reportedFor.length > 0 ? { notice: reportNotice(reportedFor) } : {}),
   };
 }
 
-/** The signed-in seller's dashboard; the stage comes from the database. */
-export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
+/** Tells the shop what buyers reported, never who reported it. */
+function reportNotice(reasons: string[]): ListingNotice {
+  const labels = [...new Set(reasons)].map(
+    (reason) => reportReasons.find(({ value }) => value === reason)?.label ?? reason,
+  );
+  return {
+    tone: "danger",
+    title: reasons.length === 1 ? "1 open report" : `${reasons.length} open reports`,
+    detail: `${labels.join(" · ")}. Check the post is correct.`,
+  };
+}
+
+/** The signed-in seller's dashboard; the stage comes from the database. Cached per render. */
+export const getShopOwnerHome = cache(async (): Promise<ShopOwnerHome> => {
   const state = await getSellerState();
   if (!("shopId" in state)) return emptyHome("pending");
   const shopId = state.shopId;
   const status: ShopApprovalStatus = state.stage;
 
   const db = getDb();
-  const shop = await db
-    .select({
-      id: shops.id,
-      name: shops.name,
-      isApproved: shops.isApproved,
-    })
-    .from(shops)
-    .where(eq(shops.id, shopId))
-    .limit(1);
+  // The same rule as isOnOffer(), checked by the database.
+  const onOffer = and(
+    eq(listings.status, "available"),
+    gt(listings.quantityLeft, 0),
+    gt(listings.pickupUntil, sql`now()`),
+  )!;
+  const ofShop = eq(listings.shopId, shopId);
+  const todayStart = startOfShopDay(new Date()).toISOString();
 
-  if (shop.length === 0) {
-    return emptyHome(status);
-  }
+  const [shop, liveListingsData, endedListingsData, [totals], openReports] = await Promise.all([
+    db.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId)).limit(1),
+    db.select().from(listings).where(and(ofShop, onOffer)).orderBy(desc(listings.createdAt)),
+    db
+      .select()
+      .from(listings)
+      .where(and(ofShop, not(onOffer)))
+      .orderBy(desc(listings.updatedAt))
+      .limit(ENDED_SHOWN),
+    db
+      .select({
+        ended: sql<number>`count(*) filter (where not (${onOffer}))`.mapWith(Number),
+        rescuedToday: sql<number>`count(*) filter (where ${listings.status} = 'sold_out' and ${listings.soldOutAt} >= ${todayStart}::timestamptz)`.mapWith(Number),
+      })
+      .from(listings)
+      .where(ofShop),
+    // Reports an admin hasn't dealt with yet, by listing.
+    db
+      .select({ listingId: reports.listingId, reason: reports.reason })
+      .from(reports)
+      .innerJoin(listings, eq(listings.id, reports.listingId))
+      .where(and(ofShop, isNull(reports.resolvedAt))),
+  ]);
 
-  const shopRow = shop[0];
-  const shopName = shopRow.name;
+  if (shop.length === 0) return emptyHome(status);
+
+  const shopName = shop[0].name;
   const isApproved = status === "approved";
+  const rescuedToday = totals?.rescuedToday ?? 0;
+  const reasonsFor = (listingId: string) =>
+    openReports.filter((r) => r.listingId === listingId).map((r) => r.reason);
 
-  const allListings = await db
-    .select()
-    .from(listings)
-    .where(eq(listings.shopId, shopRow.id));
-
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-  const liveListingsData = allListings.filter(
-    (l) => l.status === "available" && Number(l.quantityLeft) > 0,
-  );
-  const endedListingsData = allListings.filter(
-    (l) => l.status !== "available" || Number(l.quantityLeft) <= 0,
-  );
-
-  const rescuedToday = allListings.filter(
-    (l) =>
-      l.status === "sold_out" &&
-      l.soldOutAt &&
-      new Date(l.soldOutAt) >= todayStart,
-  ).length;
-
-  const liveListings = liveListingsData.map(toSellerListing);
+  const liveListings = liveListingsData.map((l) => toSellerListing(l, reasonsFor(l.id)));
   const endedListings = endedListingsData.map((l) => {
     const kind = l.kind as ListingKind;
     const quantityLeft = Number(l.quantityLeft);
     const isSoldOut = quantityLeft <= 0;
+    const isHidden = !isSoldOut && l.status === "archived";
     const priceLabel =
       kind === "discount"
         ? `${Number(l.price || 0).toLocaleString("en-US")} Ks`
@@ -265,16 +277,18 @@ export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
       kindLabel: kindLabelMap[kind],
       priceLabel,
       originalPriceLabel,
-      statusLabel: (isSoldOut ? "Sold out" : "Time ended") as "Sold out" | "Time ended",
-      pickupUntil: `Pick up until ${new Date(l.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+      statusLabel: (isSoldOut ? "Sold out" : isHidden ? "Hidden" : "Time ended") as EndedListing["statusLabel"],
+      pickupUntil: `Pick up until ${formatShopDateTime(new Date(l.pickupUntil))}`,
       closedLabel: isSoldOut
-        ? `Sold out at ${new Date(l.soldOutAt || l.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-        : `Ended at ${new Date(l.pickupUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${quantityLeft} not collected`,
+        ? `Sold out at ${formatShopDateTime(new Date(l.soldOutAt || l.updatedAt))}`
+        : isHidden
+          ? "Buyers can’t see this post"
+          : `Ended at ${formatShopDateTime(new Date(l.pickupUntil))} · ${quantityLeft} not collected`,
       actionLabel: "Post again",
     };
   });
 
-  const attentionListing = liveListings.find((l) => l.quantity === 1);
+  const attentionListing = liveListings.find((l) => l.notice);
 
   const totalItemsLeft = liveListings.reduce(
     (sum, l) => sum + l.quantity,
@@ -299,7 +313,7 @@ export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
     },
     liveListings,
     endedListings,
-    endedCount: endedListings.length,
+    endedCount: totals?.ended ?? 0,
   };
 
   if (!state.hasLocation) home.locationTodo = locationTodo;
@@ -316,7 +330,7 @@ export async function getShopOwnerHome(): Promise<ShopOwnerHome> {
   }
 
   return home;
-}
+});
 
 function emptyHome(status: ShopApprovalStatus): ShopOwnerHome {
   return {
@@ -362,7 +376,22 @@ export async function updateListingQuantity(
   const db = getDb();
   const updated = await db
     .update(listings)
-    .set({ quantityLeft: quantity, quantityAvailable: quantity })
+    // The same rules as PATCH /api/seller/listings/[id]/quantity, in one step:
+    // running out marks the post sold out, restocking puts it back on sale,
+    // and the amount first posted only grows. Hidden posts stay hidden.
+    .set({
+      quantityLeft: quantity,
+      quantityAvailable: sql`greatest(${listings.quantityAvailable}, ${quantity}::int)`,
+      ...(quantity === 0
+        ? {
+            status: sql`case when ${listings.status} = 'available' then 'sold_out'::listing_status else ${listings.status} end`,
+            soldOutAt: sql`case when ${listings.status} = 'available' then now() else ${listings.soldOutAt} end`,
+          }
+        : {
+            status: sql`case when ${listings.status} = 'sold_out' then 'available'::listing_status else ${listings.status} end`,
+            soldOutAt: sql`case when ${listings.status} = 'sold_out' then null else ${listings.soldOutAt} end`,
+          }),
+    })
     .where(and(eq(listings.id, listingId), eq(listings.shopId, shopId)))
     .returning({ id: listings.id });
 
@@ -385,7 +414,14 @@ export async function markListingSoldOut(listingId: string): Promise<SoldOutResu
   const updated = await db
     .update(listings)
     .set({ status: "sold_out", soldOutAt: new Date(), quantityLeft: 0 })
-    .where(and(eq(listings.id, listingId), eq(listings.shopId, shopId)))
+    // Not for hidden posts: restocking a sold-out post would put it back on sale.
+    .where(
+      and(
+        eq(listings.id, listingId),
+        eq(listings.shopId, shopId),
+        ne(listings.status, "archived"),
+      ),
+    )
     .returning({ id: listings.id });
 
   if (updated.length === 0) {

@@ -194,18 +194,8 @@ export function SignInForm({ role }: { role: SignInRole }) {
       </p>
       <p className="text-center text-micro font-medium text-ink-400">
         By continuing, you agree to the{" "}
-        <Link
-          href={role === "seller" ? "/terms#shops" : "/terms#buyers"}
-          className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
-        >
-          Terms
-        </Link>{" "}
-        and{" "}
-        <Link
-          href={role === "seller" ? "/terms#shops" : "/terms#buyers"}
-          className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
-        >
-          Privacy Policy
+        <Link href="/terms" className={`font-bold text-brand-700 underline ${focusClasses}`}>
+          Terms &amp; privacy
         </Link>
         .
       </p>

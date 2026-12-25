@@ -2,16 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useState, type ReactNode } from "react";
 import { submitPostFood } from "@/app/(seller)/seller/post-food/actions";
 import {
   allergenOptions,
   discountSummary,
+  emptyPostFoodDraft,
   FOOD_PHOTO_ACCEPT,
   formatKs,
   initialPostFoodState,
+  OTHER_ALLERGENS_MAX,
   postFoodDemo,
   type AllergenSlug,
+  type PostFoodDraft,
   type SellingType,
 } from "@/lib/seller/form-shared";
 
@@ -40,18 +43,19 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** Figma "Post food": the Discount/Free toggle swaps the price section. */
-export function PostFoodForm() {
+export function PostFoodForm({ draft }: { draft: PostFoodDraft | null }) {
+  const initial = draft ?? emptyPostFoodDraft;
   const [state, formAction, pending] = useActionState(submitPostFood, initialPostFoodState);
-  const [kind, setKind] = useState<SellingType>("discount");
-  const [name, setName] = useState(postFoodDemo.discount.name);
-  const [normalPrice, setNormalPrice] = useState(postFoodDemo.discount.normalPrice);
-  const [yourPrice, setYourPrice] = useState(postFoodDemo.discount.yourPrice);
-  const [safeToEat, setSafeToEat] = useState(true);
-  const [quantity, setQuantity] = useState(postFoodDemo.discount.quantity);
-  const [pickupTime, setPickupTime] = useState(postFoodDemo.pickupTime);
-  const [selectedAllergens, setSelectedAllergens] = useState<AllergenSlug[]>([
-    ...postFoodDemo.allergens,
-  ]);
+  const [kind, setKind] = useState<SellingType>(initial.kind);
+  const [name, setName] = useState(initial.name);
+  const [normalPrice, setNormalPrice] = useState(initial.normalPrice);
+  const [yourPrice, setYourPrice] = useState(initial.yourPrice);
+  const [safeToEat, setSafeToEat] = useState(false);
+  const [quantity, setQuantity] = useState(initial.quantity);
+  const [pickupTime, setPickupTime] = useState("");
+  const [selectedAllergens, setSelectedAllergens] = useState<AllergenSlug[]>(initial.allergens);
+  const [otherAllergens, setOtherAllergens] = useState(initial.otherAllergens);
+  const [description, setDescription] = useState(initial.description);
   const [photoName, setPhotoName] = useState("");
 
   if (state.status === "submitted") {
@@ -65,9 +69,6 @@ export function PostFoodForm() {
         </h2>
         <p className="text-body-sm font-medium text-ink-600">
           Your listing is live and buyers can pick it up.
-        </p>
-        <p className="rounded-xl bg-brand-50 px-3 py-2 text-caption font-semibold text-brand-700">
-          Demo listing ID: {state.listingId}
         </p>
         <Link
           href="/seller/shop-owner-home"
@@ -84,14 +85,6 @@ export function PostFoodForm() {
     error && error.field === field ? error.message : null;
   const savings = kind === "discount" ? discountSummary(normalPrice, yourPrice) : null;
 
-  // Swap the Figma examples when the user has not edited the default value.
-  const changeKind = (next: SellingType) => {
-    if (next === kind) return;
-    if (name === postFoodDemo[kind].name) setName(postFoodDemo[next].name);
-    if (quantity === postFoodDemo[kind].quantity) setQuantity(postFoodDemo[next].quantity);
-    setKind(next);
-  };
-
   const toggleAllergen = (slug: AllergenSlug) => {
     setSelectedAllergens((current) => {
       if (current.includes(slug)) return current.filter((item) => item !== slug);
@@ -102,9 +95,22 @@ export function PostFoodForm() {
   return (
     <form
       action={formAction}
+      onSubmit={(event) => {
+        // Submitting by hand skips React's form reset, which would drop the
+        // chosen photo whenever another field has an error.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
       noValidate
       className="flex flex-col gap-[18px] pb-[calc(150px+env(safe-area-inset-bottom))] lg:pb-0"
     >
+          {draft && (
+            <p className="rounded-xl bg-brand-50 px-3.5 py-2.5 text-body-sm font-semibold text-brand-700">
+              Copied from your earlier post. Add a new photo and pick-up time, and check the allergens.
+            </p>
+          )}
+
           <div className="flex flex-col gap-2">
             <RequiredLabel htmlFor="food-photo">Photo</RequiredLabel>
             <label
@@ -139,6 +145,7 @@ export function PostFoodForm() {
               id="food-name"
               name="name"
               type="text"
+              placeholder={`e.g. ${postFoodDemo[kind].name}`}
               value={name}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={Boolean(errorFor("name")) || undefined}
@@ -164,7 +171,7 @@ export function PostFoodForm() {
                     key={option}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => changeKind(option)}
+                    onClick={() => setKind(option)}
                     className={`rounded-[11px] px-2 py-2.75 text-body font-bold ${
                       active ? "bg-brand-600 text-white" : "text-ink-600 hover:bg-ink-100"
                     } ${focusClasses}`}
@@ -191,6 +198,7 @@ export function PostFoodForm() {
                       name="normalPrice"
                       type="text"
                       inputMode="numeric"
+                      placeholder={postFoodDemo.discount.normalPrice}
                       value={normalPrice}
                       onChange={(event) => setNormalPrice(formatKs(event.target.value))}
                       aria-invalid={Boolean(errorFor("normalPrice")) || undefined}
@@ -216,6 +224,7 @@ export function PostFoodForm() {
                       name="yourPrice"
                       type="text"
                       inputMode="numeric"
+                      placeholder={postFoodDemo.discount.yourPrice}
                       value={yourPrice}
                       onChange={(event) => setYourPrice(formatKs(event.target.value))}
                       aria-invalid={Boolean(errorFor("yourPrice")) || undefined}
@@ -345,7 +354,7 @@ export function PostFoodForm() {
               <input
                 id="pickup-time"
                 name="pickupTime"
-                type="text"
+                type="datetime-local"
                 value={pickupTime}
                 onChange={(event) => setPickupTime(event.target.value)}
                 aria-invalid={Boolean(errorFor("pickupTime")) || undefined}
@@ -354,7 +363,7 @@ export function PostFoodForm() {
               />
             </div>
             <p className="text-micro font-medium text-ink-400">
-              The item disappears from the app at this time.
+              Myanmar time. The item disappears from the app at this time.
             </p>
             {errorFor("pickupTime") && (
               <FieldError id="pickup-time-error">{errorFor("pickupTime")}</FieldError>
@@ -396,7 +405,10 @@ export function PostFoodForm() {
               id="other-allergens"
               name="otherAllergens"
               type="text"
-              placeholder="Other allergens (optional)"
+              maxLength={OTHER_ALLERGENS_MAX}
+              value={otherAllergens}
+              onChange={(event) => setOtherAllergens(event.target.value)}
+              placeholder="Other allergens, separated by commas (optional)"
               className={`${inputClasses} placeholder:text-ink-400 ${
                 errorFor("allergens") ? "border-danger-500" : "border-ink-200"
               }`}
@@ -417,6 +429,8 @@ export function PostFoodForm() {
               id="description"
               name="description"
               rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
               placeholder={postFoodDemo.descriptionPlaceholder}
               className={`${inputClasses} min-h-21 resize-none border-ink-200`}
             />

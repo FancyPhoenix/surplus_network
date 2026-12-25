@@ -97,9 +97,11 @@ export function ShopProfile({ shop }: { shop: DemoShopProfile }) {
                 <p className="text-body-sm font-semibold leading-5 text-ink-900">
                   {shop.address}
                 </p>
-                <p className="text-caption font-medium text-ink-600">
-                  {shop.distance} away
-                </p>
+                {shop.distance && (
+                  <p className="text-caption font-medium text-ink-600">
+                    {shop.distance} away
+                  </p>
+                )}
               </div>
             </div>
 

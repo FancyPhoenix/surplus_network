@@ -22,7 +22,7 @@ type Shop = {
   address: string;
   phone: string;
   email: string;
-  /** Signed URL of the owner's shop photo; null when none was uploaded. */
+  /** Address of the owner's shop photo; null when none was uploaded. */
   photoUrl: string | null;
   locationSet: boolean;
 };
@@ -34,10 +34,13 @@ const rejectionReasons = [
   "Something else",
 ];
 
+/** Nothing is confirmed until the admin ticks it, for every shop. */
+const NO_CHECKS = [false, false, false];
+
 export function ShopApprovals() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [checks, setChecks] = useState([true, true, false]);
+  const [checks, setChecks] = useState(NO_CHECKS);
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
   const [approveSubmitting, setApproveSubmitting] = useState(false);
@@ -99,6 +102,7 @@ export function ShopApprovals() {
         throw new Error(body.error ?? "Failed to approve shop.");
       }
       setMessage(`${selectedShop.name} approved.`);
+      setChecks(NO_CHECKS); // the next shop is selected automatically
       setShops((current) => {
         const next = current.filter((shop) => shop.id !== selectedShop.id);
         setSelectedId((id) => (id === selectedShop.id ? (next[0]?.id ?? "") : id));
@@ -130,6 +134,7 @@ export function ShopApprovals() {
         throw new Error(body.error ?? "Failed to reject shop.");
       }
       setMessage(`${selectedShop.name} rejected.`);
+      setChecks(NO_CHECKS);
       setShops((current) => {
         const next = current.filter((shop) => shop.id !== selectedShop.id);
         setSelectedId((id) => (id === selectedShop.id ? (next[0]?.id ?? "") : id));
@@ -197,7 +202,7 @@ export function ShopApprovals() {
                       aria-pressed={selectedId === shop.id}
                       onClick={() => {
                         setSelectedId(shop.id);
-                        setChecks([true, true, false]);
+                        setChecks(NO_CHECKS);
                         setMessage("");
                         setError(null);
                       }}

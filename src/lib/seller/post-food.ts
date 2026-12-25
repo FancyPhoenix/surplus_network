@@ -8,7 +8,6 @@
 import { getDb } from "@/db";
 import { listingImages, listings, shops } from "@/db/schema";
 import { deletePhotos, uploadPhoto } from "@/lib/storage";
-import { parsePickupTime } from "@/lib/pickup-time";
 import { eq } from "drizzle-orm";
 import type { PostFoodInput } from "./form-shared";
 
@@ -33,7 +32,6 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
   }
 
   const isDiscount = input.kind === "discount";
-  const pickupUntil = parsePickupTime(input.pickupTime) ?? new Date();
 
   const upload = await uploadPhoto(input.photo, "listings", input.shopId);
   if (!upload.ok) return { ok: false, message: upload.message };
@@ -52,7 +50,7 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
           quantityAvailable: input.quantity,
           quantityLeft: input.quantity,
           status: "available",
-          pickupUntil,
+          pickupUntil: input.pickupUntil,
           allergens: input.allergens,
           description: input.description ?? null,
           safeToEat: !isDiscount && (input.safeToEat ?? false),

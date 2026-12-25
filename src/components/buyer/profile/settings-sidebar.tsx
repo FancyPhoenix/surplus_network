@@ -26,7 +26,7 @@ const menu: MenuItem[] = [
     icon: CircleQuestionMark,
     href: "/profile/how-it-works",
   },
-  { key: "terms", label: "Terms & privacy", icon: FileText, href: "/terms#buyers" },
+  { key: "terms", label: "Terms & privacy", icon: FileText, href: "/terms" },
 ];
 
 const itemClasses =

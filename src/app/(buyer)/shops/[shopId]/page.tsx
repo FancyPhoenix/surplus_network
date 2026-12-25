@@ -75,14 +75,14 @@ export default async function ShopProfilePage({ params }: Props) {
                   <span className="text-caption font-medium text-ink-600">
                     {review.buyer.displayName}
                   </span>
-                  <div className="flex text-warn-700">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <span
-                        key={star}
-                        className={`size-4 ${star <= review.rating ? "★" : "☆"}`}
-                      />
-                    ))}
-                  </div>
+                  <span
+                    role="img"
+                    aria-label={`${review.rating} out of 5 stars`}
+                    className="text-body text-warn-700"
+                  >
+                    {"★".repeat(review.rating)}
+                    {"☆".repeat(5 - review.rating)}
+                  </span>
                 </div>
                 <time className="text-micro text-ink-400">
                   {new Date(review.createdAt).toLocaleDateString()}

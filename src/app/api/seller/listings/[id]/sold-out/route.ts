@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { listings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { isUuid, jsonError } from "@/lib/api/validation";
 import { requireShopStaff } from "@/lib/seller/auth";
 
@@ -30,7 +30,8 @@ export async function POST(
   const updated = await db
     .update(listings)
     .set({ status: "sold_out", soldOutAt: new Date(), quantityLeft: 0 })
-    .where(eq(listings.id, id))
+    // Not for hidden posts: restocking a sold-out post would put it back on sale.
+    .where(and(eq(listings.id, id), ne(listings.status, "archived")))
     .returning({ id: listings.id });
 
   if (updated.length === 0) return jsonError("Listing not found", 404);

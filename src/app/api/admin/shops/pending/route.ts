@@ -30,7 +30,7 @@ export async function GET() {
     .where(and(eq(shops.isApproved, false), isNull(shops.rejectedAt)))
     .orderBy(shops.createdAt);
 
-  const mapped = await Promise.all(pending.map(async (shop) => ({
+  const mapped = pending.map((shop) => ({
     id: shop.id,
     name: shop.name,
     kind: shop.category,
@@ -39,10 +39,10 @@ export async function GET() {
     address: shop.address,
     phone: shop.phone,
     email: "",
-    // The database holds a storage key; the admin page gets a signed URL.
-    photoUrl: await shopPhotoUrl(shop),
+    // The database holds a storage key; the admin page gets its address.
+    photoUrl: shopPhotoUrl(shop),
     locationSet: shop.latitude !== null && shop.longitude !== null,
-  })));
+  }));
 
   return Response.json({ shops: mapped }, { headers: NO_STORE });
 }

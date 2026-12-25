@@ -37,7 +37,7 @@ export function ShopRow({ shop }: { shop: ShopSummary }) {
         </span>
 
         <span className="text-caption font-medium text-ink-600">
-          {shop.categoryLabel} · {shop.distance}
+          {[shop.categoryLabel, shop.distance].filter(Boolean).join(" · ")}
         </span>
 
         <span

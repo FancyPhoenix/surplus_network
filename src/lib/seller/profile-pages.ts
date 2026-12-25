@@ -4,7 +4,7 @@ import { shops } from "@/db/schema";
 import { getCurrentShopId } from "./context";
 import { getSellerProfile, type SellerProfile } from "./profile";
 import { reverseGeocodeLabel } from "@/lib/buyer/location-label";
-import { getTermsFor } from "@/lib/terms";
+import { TERMS_UPDATED, termsSections } from "@/lib/terms";
 
 export type SellerShopLocation = {
   shopName: string;
@@ -78,12 +78,11 @@ export async function getSellerShopLocation(): Promise<SellerShopLocation> {
 
 export async function getSellerTerms(): Promise<SellerTerms> {
   const profile = await getSellerProfile();
-  const terms = getTermsFor("shops");
   return {
     shopName: profile.shopName,
     approvalLabel: profile.approvalLabel.replace(" shop", ""),
-    lastUpdatedLabel: terms.lastUpdatedLabel,
-    sections: terms.sections,
-    note: "By registering a shop you agree to these terms and the privacy policy.",
+    lastUpdatedLabel: `Last updated: ${TERMS_UPDATED}`,
+    sections: termsSections,
+    note: "By registering a shop you agree to these terms.",
   };
 }

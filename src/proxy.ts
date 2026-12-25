@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
+import { shouldWelcome, WELCOME_PATH, WELCOMED_COOKIE, WELCOMED_MAX_AGE } from "@/lib/welcome";
 
 const LOGIN_URL = "/sign-in";
 /** Seller pages send signed-out visitors to the seller sign-in instead. */
@@ -12,18 +13,31 @@ const getNeonAuthProxy = () =>
     loginUrl: LOGIN_URL,
     publicRoutes: [
       "/",
+      WELCOME_PATH,
       "/sign-in",
       "/seller/sign-in",
       "/shops",
       "/food",
-      "/terms",
       "/profile/how-it-works",
+      "/terms",
       // Read-only public data behind the public pages above. Routes under these
       // paths that change data (e.g. POST .../reviews) check the session themselves.
       "/api/buyer/food",
       "/api/buyer/shops",
     ],
   }));
+
+/** Remembers that this browser has seen the introduction, so home opens directly from now on. */
+function markWelcomed(response: NextResponse) {
+  response.cookies.set(WELCOMED_COOKIE, "1", {
+    maxAge: WELCOMED_MAX_AGE,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+  return response;
+}
 
 /**
  * Neon Auth runs on every request (it also refreshes session cookies). For a
@@ -34,7 +48,24 @@ const getNeonAuthProxy = () =>
  * opening goes along as ?next=…, so sign-in can return them there.
  */
 export default async function proxy(request: NextRequest) {
+  const { pathname: path, search: query } = request.nextUrl;
+  if (
+    shouldWelcome({
+      pathname: path,
+      search: query,
+      destination: request.headers.get("sec-fetch-dest"),
+      cookieNames: request.cookies.getAll().map(({ name }) => name),
+    })
+  ) {
+    const welcome = NextResponse.redirect(new URL(WELCOME_PATH, request.url));
+    welcome.headers.set("Cache-Control", "no-store");
+    return markWelcomed(welcome);
+  }
+
   const response = await getNeonAuthProxy()(request);
+  if (path === WELCOME_PATH && !request.cookies.has(WELCOMED_COOKIE)) {
+    return markWelcomed(response);
+  }
 
   const isApi = request.nextUrl.pathname.startsWith("/api/");
   const location = response.headers.get("location");

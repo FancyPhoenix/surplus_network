@@ -1,7 +1,5 @@
-import { getDb } from "@/db";
-import { profiles } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth/server";
+import { cache } from "react";
+import { getOrCreateOwnProfile } from "@/lib/auth/session";
 
 /**
  * Buyer context.
@@ -13,70 +11,26 @@ import { auth } from "@/lib/auth/server";
  */
 export async function getCurrentBuyerId(): Promise<string | null> {
   try {
-    const { data: session } = await auth.getSession();
-    const user = session?.user;
-    if (!user?.id) return null;
-
-    const db = getDb();
-    const found = await db
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(eq(profiles.id, user.id))
-      .limit(1);
-    if (found[0]) return found[0].id;
-
-    // Ensure a profile exists for the signed-in user so buyer actions can persist.
-    const displayName =
-      (user.name && user.name.trim()) ||
-      (user.email ? user.email.split("@")[0] : "Buyer");
-    const created = await db
-      .insert(profiles)
-      .values({ id: user.id, displayName })
-      .onConflictDoNothing()
-      .returning({ id: profiles.id });
-    if (created[0]) return created[0].id;
-
-    const after = await db
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(eq(profiles.id, user.id))
-      .limit(1);
-    return after[0]?.id ?? null;
+    return (await getOrCreateOwnProfile())?.id ?? null;
   } catch {
     return null;
   }
 }
 
-/** Returns the signed-in buyer's email from the auth session, if available. */
-export async function getCurrentBuyerEmail(): Promise<string> {
-  try {
-    const { data: session } = await auth.getSession();
-    return session?.user?.email ?? "";
-  } catch {
-    return "";
-  }
-}
-
 export type BuyerCoordinates = { latitude: number; longitude: number };
 
-/** Returns the signed-in buyer's saved coordinates, or null when unset. */
-export async function getCurrentBuyerCoordinates(): Promise<BuyerCoordinates | null> {
-  const buyerId = await getCurrentBuyerId();
-  if (!buyerId) return null;
+/**
+ * The signed-in buyer's saved coordinates, or null when unset. Cached per
+ * render, so every caller gets the same object and cached loaders that take
+ * coordinates recognise it as the same argument.
+ */
+export const getCurrentBuyerCoordinates = cache(async (): Promise<BuyerCoordinates | null> => {
+  const profile = await getOrCreateOwnProfile().catch(() => null);
+  if (profile?.latitude == null || profile.longitude == null) return null;
 
-  const db = getDb();
-  const found = await db
-    .select({ latitude: profiles.latitude, longitude: profiles.longitude })
-    .from(profiles)
-    .where(eq(profiles.id, buyerId))
-    .limit(1);
-
-  const row = found[0];
-  if (!row?.latitude || !row?.longitude) return null;
-
-  const latitude = Number(row.latitude);
-  const longitude = Number(row.longitude);
+  const latitude = Number(profile.latitude);
+  const longitude = Number(profile.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
 
   return { latitude, longitude };
-}
+});

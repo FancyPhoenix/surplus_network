@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { getDb } from "@/db";
 import { shops, listings } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, count, eq, gt, sql } from "drizzle-orm";
+import { SHOP_TIME_ZONE } from "@/lib/time";
 import { getCurrentShopId } from "./context";
 
 export type SellerProfile = {
@@ -15,10 +17,26 @@ export type SellerProfile = {
   shopPreviewHref: string;
 };
 
+function approvalDetail(shop: { isApproved: boolean; approvedAt: Date | null; rejectedAt: Date | null }) {
+  if (shop.isApproved) {
+    if (!shop.approvedAt) return "You can post food.";
+    const day = shop.approvedAt.toLocaleDateString("en-US", {
+      timeZone: SHOP_TIME_ZONE,
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    return `You can post food. Approved on ${day}.`;
+  }
+  return shop.rejectedAt
+    ? "Fix your shop details and save them to send your shop for review again."
+    : "An admin is checking your shop. You can post food once it’s approved.";
+}
+
 /**
- * Seller profile values from the database.
+ * Seller profile values from the database. Cached per render.
  */
-export async function getSellerProfile(): Promise<SellerProfile> {
+export const getSellerProfile = cache(async (): Promise<SellerProfile> => {
   const shopId = await getCurrentShopId();
   if (!shopId) {
     return {
@@ -40,7 +58,8 @@ export async function getSellerProfile(): Promise<SellerProfile> {
       id: shops.id,
       name: shops.name,
       isApproved: shops.isApproved,
-      createdAt: shops.createdAt,
+      approvedAt: shops.approvedAt,
+      rejectedAt: shops.rejectedAt,
     })
     .from(shops)
     .where(eq(shops.id, shopId))
@@ -61,33 +80,27 @@ export async function getSellerProfile(): Promise<SellerProfile> {
   }
 
   const s = shop[0];
-  const approvedOn = s.createdAt
-    ? new Date(s.createdAt).toLocaleDateString()
-    : "";
-
-  const shopListings = await db
+  const [live] = await db
     .select({
-      id: listings.id,
-      quantityLeft: listings.quantityLeft,
-      status: listings.status,
+      posts: count(),
+      items: sql<number>`coalesce(sum(${listings.quantityLeft}), 0)`.mapWith(Number),
     })
     .from(listings)
-    .where(eq(listings.shopId, s.id));
-
-  const livePosts = shopListings.filter(
-    (l) => l.status === "available" && Number(l.quantityLeft) > 0,
-  ).length;
-  const itemsLeft = shopListings.reduce(
-    (sum: number, l) => sum + Number(l.quantityLeft),
-    0,
-  );
+    .where(
+      and(
+        eq(listings.shopId, s.id),
+        eq(listings.status, "available"),
+        gt(listings.quantityLeft, 0),
+        gt(listings.pickupUntil, sql`now()`),
+      ),
+    );
+  const livePosts = live?.posts ?? 0;
+  const itemsLeft = live?.items ?? 0;
 
   return {
     shopName: s.name,
-    approvalLabel: s.isApproved ? "Approved shop" : "Pending approval",
-    approvedOnLabel: approvedOn
-      ? `You can post food. Approved on ${approvedOn}.`
-      : "You can post food.",
+    approvalLabel: s.isApproved ? "Approved shop" : s.rejectedAt ? "Not approved" : "Pending approval",
+    approvedOnLabel: approvalDetail(s),
     impactLine: `${itemsLeft} items left across ${livePosts} live posts`,
     mealsRescued: 0,
     livePosts,
@@ -95,4 +108,4 @@ export async function getSellerProfile(): Promise<SellerProfile> {
     email: "",
     shopPreviewHref: `/shops/${s.id}`,
   };
-}
+});

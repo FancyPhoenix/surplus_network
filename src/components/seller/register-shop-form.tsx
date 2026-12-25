@@ -168,16 +168,6 @@ function Intro({ inviteCount, onStart }: { inviteCount: number; onStart: () => v
         <p className="text-center text-micro font-medium text-ink-400">
           Free to join · You can change details later
         </p>
-        <p className="text-center text-micro font-medium text-ink-400">
-          By registering, you agree to the{" "}
-          <Link
-            href="/terms#shops"
-            className={`font-bold text-brand-700 underline hover:text-brand-600 ${focusClasses}`}
-          >
-            Shop Terms & Privacy Policy
-          </Link>
-          .
-        </p>
       </div>
     </div>
   );
@@ -465,7 +455,12 @@ export function RegisterShopFlow({ inviteCount = 0 }: { inviteCount?: number }) 
                 {errorFor("address") && <FieldError id="shop-address-error">{errorFor("address")}</FieldError>}
               </div>
 
-              <ShopLocation />
+              <ShopLocation
+                onPlaceFound={(label) => {
+                  setAddress(label);
+                  if (clientError?.field === "address") setClientError(null);
+                }}
+              />
               <p className="-mt-2 text-micro font-medium text-ink-400">
                 Not at your shop right now? Skip this. You can set it later from your dashboard, but you’ll
                 need it before you post food.
