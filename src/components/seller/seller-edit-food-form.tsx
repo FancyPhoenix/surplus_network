@@ -52,6 +52,7 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
   );
   const [kind, setKind] = useState<SellingType>(listing.kind);
   const [name, setName] = useState(listing.name);
+  const [expirationDate, setExpirationDate] = useState(listing.expirationDate);
   const [normalPrice, setNormalPrice] = useState(listing.normalPrice);
   const [yourPrice, setYourPrice] = useState(listing.yourPrice);
   const [safeToEat, setSafeToEat] = useState(listing.safeToEat);
@@ -204,6 +205,28 @@ export function SellerEditFoodForm({ listing }: { listing: SellerEditFood }) {
             className={`${inputClasses} ${errorFor("name") ? "border-danger-500" : "border-ink-200"}`}
           />
           {errorFor("name") && <FieldError id="edit-food-name-error">{errorFor("name")}</FieldError>}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label htmlFor="edit-food-expiration-date" className="text-body-sm font-bold text-ink-900">
+            Expiration date <span className="text-body-sm font-medium text-ink-400">(optional)</span>
+          </label>
+          <input
+            id="edit-food-expiration-date"
+            name="expirationDate"
+            type="date"
+            value={expirationDate}
+            onChange={(event) => setExpirationDate(event.target.value)}
+            aria-invalid={Boolean(errorFor("expirationDate")) || undefined}
+            aria-describedby={errorFor("expirationDate") ? "edit-food-expiration-date-error" : undefined}
+            className={`${inputClasses} ${errorFor("expirationDate") ? "border-danger-500" : "border-ink-200"}`}
+          />
+          <p className="text-micro font-medium text-ink-400">
+            Best-before date, if the food has one. Shown to buyers.
+          </p>
+          {errorFor("expirationDate") && (
+            <FieldError id="edit-food-expiration-date-error">{errorFor("expirationDate")}</FieldError>
+          )}
         </div>
 
         <fieldset className="flex flex-col gap-2">

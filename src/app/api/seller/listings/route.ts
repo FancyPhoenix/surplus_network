@@ -39,6 +39,7 @@ export async function POST(req: Request) {
     .values({
       shopId: body.shopId,
       name: value.name,
+      expirationDate: value.expirationDate,
       kind: value.kind,
       price: value.price === null ? null : String(value.price),
       originalPrice:

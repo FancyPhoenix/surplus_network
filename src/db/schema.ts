@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   check,
+  date,
   index,
   integer,
   numeric,
@@ -171,6 +172,8 @@ export const listings = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 200 }).notNull(),
+    /** Optional best-before / expiration date (YYYY-MM-DD) given by the shop. */
+    expirationDate: date("expiration_date"),
     kind: sellingKind("kind").notNull(),
     // Free listings have no price; discount listings always set it.
     price: numeric("price", { precision: 12, scale: 2 }),

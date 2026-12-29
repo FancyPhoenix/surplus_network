@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatExpirationDate,
   formatShopDateTime,
   formatShopTime,
+  parseExpirationDate,
   parsePickupTime,
+  readExpirationDate,
   readPickupTime,
   shopDayLabel,
   startOfShopDay,
@@ -41,5 +44,28 @@ describe("Myanmar shop time", () => {
   it("refuses times that have passed", () => {
     expect(readPickupTime("2026-12-25T20:30", NOW)).toEqual({ ok: true, date: EVENING });
     expect(readPickupTime("2026-12-25T16:30", NOW).ok).toBe(false);
+  });
+
+  it("treats an omitted expiration date as optional and accepts today or later", () => {
+    expect(readExpirationDate(undefined, NOW)).toEqual({ ok: true, date: null });
+    expect(readExpirationDate("", NOW)).toEqual({ ok: true, date: null });
+    expect(readExpirationDate(null, NOW)).toEqual({ ok: true, date: null });
+    expect(readExpirationDate("2026-12-25", NOW)).toEqual({ ok: true, date: "2026-12-25" });
+    // Myanmar is already Dec 26 at 16:30 UTC, even though UTC is still Dec 25.
+    expect(readExpirationDate("2026-12-25", EVENING)).toEqual({ ok: true, date: "2026-12-25" });
+    expect(readExpirationDate("2026-12-30", NOW)).toEqual({ ok: true, date: "2026-12-30" });
+    expect(readExpirationDate("2026-12-24", NOW).ok).toBe(false);
+  });
+
+  it.each(["2026-02-31", "Dec 30", "2026/12/30", "2026-12-25T10:00", 42])(
+    "refuses expiration date %s instead of guessing",
+    (value) => expect(parseExpirationDate(value)).toBeNull(),
+  );
+
+  it("formats expiration dates in Myanmar time", () => {
+    expect(formatExpirationDate("2026-12-25", NOW)).toBe("today");
+    expect(formatExpirationDate("2026-12-26", NOW)).toBe("tomorrow");
+    expect(formatExpirationDate("2026-12-30", NOW)).toBe("Dec 30");
+    expect(formatExpirationDate("2027-01-02", NOW)).toBe("Jan 2, 2027");
   });
 });

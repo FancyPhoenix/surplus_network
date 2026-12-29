@@ -10,7 +10,7 @@ import {
   postFoodDemo,
   type PostFoodState,
 } from "@/lib/seller/post-food";
-import { readPickupTime } from "@/lib/time";
+import { readExpirationDate, readPickupTime } from "@/lib/time";
 import { getCurrentShopId, getCurrentShopIdForRole } from "@/lib/seller/context";
 
 function fieldError(
@@ -36,6 +36,9 @@ export async function submitPostFood(
     return fieldError("photo", "Use a JPEG/JPG, PNG or WebP photo under 4 MB.");
   }
   if (!name) return fieldError("name", "Enter the food name.");
+
+  const expiration = readExpirationDate(formData.get("expirationDate"));
+  if (!expiration.ok) return fieldError("expirationDate", expiration.message);
 
   const normalPrice = parseKs(String(formData.get("normalPrice") ?? ""));
   const yourPrice = parseKs(String(formData.get("yourPrice") ?? ""));
@@ -79,6 +82,7 @@ export async function submitPostFood(
     shopId,
     kind,
     name,
+    expirationDate: expiration.date,
     photo: photoFile,
     quantity,
     quantityLabel: postFoodDemo[kind].quantityLabel,

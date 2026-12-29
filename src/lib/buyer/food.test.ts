@@ -24,6 +24,7 @@ function mockListingRow(status = "available", isApproved = true) {
                   id: LISTING_ID,
                   shopId: LISTING_ID,
                   name: "Bread",
+                  expirationDate: "2028-05-20",
                   kind: "free",
                   price: null,
                   originalPrice: null,
@@ -88,6 +89,7 @@ describe("reportable food lookup", () => {
     mockListingRow("sold_out");
     const listing = await findSoldOutFoodById(LISTING_ID);
     expect(listing?.id).toBe(LISTING_ID);
+    expect(listing?.expirationDate).toBe("May 20, 2028");
     expect(listing?.shop.name).toBe("Shwe Bakery");
   });
 

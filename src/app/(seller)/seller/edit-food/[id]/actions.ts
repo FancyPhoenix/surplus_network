@@ -12,7 +12,7 @@ import {
   saveFoodEdit,
   type EditFoodState,
 } from "@/lib/seller/edit-food";
-import { readPickupTime } from "@/lib/time";
+import { readExpirationDate, readPickupTime } from "@/lib/time";
 
 function fieldError(
   field: NonNullable<EditFoodState["field"]>,
@@ -37,6 +37,9 @@ export async function submitFoodEdit(
     return fieldError("photo", "Use a JPEG/JPG, PNG or WebP photo under 4 MB.");
   }
   if (!name) return fieldError("name", "Enter the food name.");
+
+  const expiration = readExpirationDate(formData.get("expirationDate"));
+  if (!expiration.ok) return fieldError("expirationDate", expiration.message);
 
   const normalPrice = parseKs(String(formData.get("normalPrice") ?? ""));
   const yourPrice = parseKs(String(formData.get("yourPrice") ?? ""));
@@ -73,6 +76,7 @@ export async function submitFoodEdit(
     id,
     kind,
     name,
+    expirationDate: expiration.date,
     ...(photoFile ? { photo: photoFile } : {}),
     ...(kind === "discount" ? { normalPrice, yourPrice } : { safeToEat: true }),
     quantity,

@@ -64,6 +64,7 @@ export const getSellerFoodForEdit = cache(async (id: string): Promise<SellerEdit
     approvalLabel: isOnOffer(listing) ? "Live" : "Ended",
     statusLine: `${quantity} left`,
     name: listing.name,
+    expirationDate: listing.expirationDate ?? "",
     kind,
     normalPrice: isDiscount && listing.originalPrice ? formatKs(listing.originalPrice) : "",
     yourPrice: isDiscount && listing.price ? formatKs(listing.price) : "",
@@ -98,6 +99,7 @@ export async function getPostAgainDraft(id: unknown): Promise<PostFoodDraft | nu
   return {
     kind: listing.kind,
     name: listing.name,
+    expirationDate: listing.expirationDate ?? "",
     normalPrice: listing.originalPrice ? formatKs(listing.originalPrice) : "",
     yourPrice: listing.price ? formatKs(listing.price) : "",
     // A sold-out post has 0 left; start from the amount first posted.
@@ -138,6 +140,7 @@ export async function saveFoodEdit(input: EditFoodInput): Promise<EditFoodResult
         .update(listings)
         .set({
           name: input.name,
+          ...(input.expirationDate !== undefined ? { expirationDate: input.expirationDate } : {}),
           kind: input.kind,
           price: isDiscount ? String(input.yourPrice ?? 0) : null,
           originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,

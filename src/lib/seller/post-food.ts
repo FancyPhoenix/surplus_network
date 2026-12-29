@@ -44,6 +44,7 @@ export async function postFood(input: PostFoodInput): Promise<PostFoodResult> {
         .values({
           shopId: input.shopId,
           name: input.name,
+          expirationDate: input.expirationDate ?? null,
           kind: input.kind,
           price: isDiscount ? String(input.yourPrice ?? 0) : null,
           originalPrice: isDiscount && input.normalPrice ? String(input.normalPrice) : null,

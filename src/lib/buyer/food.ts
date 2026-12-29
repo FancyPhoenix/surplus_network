@@ -13,7 +13,7 @@ import { isUuid } from "@/lib/api/validation";
 import { isOnOffer } from "@/lib/listing";
 import { attachListingPhotos } from "@/lib/photos";
 import { shopTypes, type ShopTypeSlug } from "@/lib/seller/form-shared";
-import { formatShopDateTime, shopDayLabel } from "@/lib/time";
+import { formatExpirationDate, formatShopDateTime, shopDayLabel } from "@/lib/time";
 import { distanceToShop, nearestFirst } from "./distance";
 import { PAGE_SIZE } from "./paging";
 
@@ -33,6 +33,8 @@ export type FoodListing = {
   /** Null when the buyer's or the shop's location isn't known. */
   distanceMeters: number | null;
   name: string;
+  /** Optional best-before date in Myanmar time, e.g. "Dec 30" or "today". Null when not given. */
+  expirationDate: string | null;
   /** Prices in kyats. Both are null for free food. */
   price: number | null;
   originalPrice: number | null;
@@ -137,6 +139,7 @@ function toFoodListing(listing: ListingRow, shop: ShopRow, buyerCoords?: { latit
     shopId: listing.shopId,
     distanceMeters: distanceToShop(buyerCoords, shop),
     name: listing.name,
+    expirationDate: listing.expirationDate ? formatExpirationDate(listing.expirationDate) : null,
     price: listing.kind === "free" || listing.price === null ? null : Number(listing.price),
     originalPrice: listing.originalPrice === null ? null : Number(listing.originalPrice),
     quantityLeft: Number(listing.quantityLeft),
