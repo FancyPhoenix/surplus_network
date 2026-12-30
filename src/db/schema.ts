@@ -242,6 +242,45 @@ export const orders = pgTable(
   ],
 );
 
+/**
+ * In-person pickup verification. The buyer generates a 6-digit code shown at
+ * the counter; the shop receives a different 6-digit code of its own. The shop
+ * enters the buyer's code to confirm the pickup and mark the post sold out, and
+ * the buyer enters the shop's code to unlock reviews and reports.
+ */
+export const pickupVerifications = pgTable(
+  "pickup_verifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => listings.id, { onDelete: "cascade" }),
+    buyerId: uuid("buyer_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    /** Shown only to the buyer, to present at the shop. */
+    buyerToken: char("buyer_token", { length: 6 }).notNull(),
+    /** Shown only to the shop, to give to the buyer at the counter. */
+    shopToken: char("shop_token", { length: 6 }).notNull(),
+    shopConfirmedAt: timestamp("shop_confirmed_at", { withTimezone: true }),
+    buyerConfirmedAt: timestamp("buyer_confirmed_at", { withTimezone: true }),
+    /** Set once both sides have matched the other's code. */
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    /** Completed order backing the buyer's review, created on full verification. */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    check("pickup_verifications_buyer_token_numeric", sql`${t.buyerToken} ~ '^[0-9]{6}$'`),
+    check("pickup_verifications_shop_token_numeric", sql`${t.shopToken} ~ '^[0-9]{6}$'`),
+    check("pickup_verifications_tokens_different", sql`${t.buyerToken} <> ${t.shopToken}`),
+    unique("pickup_verifications_listing_buyer_key").on(t.listingId, t.buyerId),
+    unique("pickup_verifications_order_key").on(t.orderId),
+    index("pickup_verifications_listing_idx").on(t.listingId),
+    index("pickup_verifications_buyer_idx").on(t.buyerId),
+  ],
+);
+
 export const orderItems = pgTable(
   "order_items",
   {
