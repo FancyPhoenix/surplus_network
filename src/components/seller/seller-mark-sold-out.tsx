@@ -61,6 +61,41 @@ export function SellerMarkSoldOutScreen({
             {confirmation.description}
           </p>
 
+          {confirmation.shopToken && (
+            <div className="flex w-full flex-col gap-1 rounded-xl bg-brand-100 px-3 py-2.5">
+              <p className="text-micro font-bold tracking-wide text-brand-700 uppercase">
+                Your 6-digit code · give to the buyer
+              </p>
+              <p className="font-mono text-[1.5rem] leading-none font-extrabold tracking-[0.35em] text-brand-700">
+                {confirmation.shopToken}
+              </p>
+            </div>
+          )}
+
+          {confirmation.canVerifyPickup && (
+            <div className="flex w-full flex-col gap-1.5 text-left">
+              <label
+                htmlFor="mark-sold-out-buyer-token"
+                className="text-body-sm font-bold text-ink-900"
+              >
+                Buyer’s 6-digit pickup code
+              </label>
+              <input
+                id="mark-sold-out-buyer-token"
+                name="buyerToken"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                placeholder="000000"
+                aria-label="Buyer's 6-digit pickup code"
+                className="w-full rounded-btn border border-ink-200 bg-white px-3 py-2.5 text-center font-mono text-body-lg font-extrabold tracking-[0.3em] text-ink-900 placeholder:tracking-[0.3em] placeholder:text-ink-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              />
+            </div>
+          )}
+
           {errorMessage && (
             <p role="alert" className="text-caption font-semibold text-danger-600">
               {errorMessage}
@@ -74,7 +109,10 @@ export function SellerMarkSoldOutScreen({
             >
               {confirmation.cancelLabel}
             </Link>
-            <MarkSoldOutSubmitButton label={confirmation.confirmLabel} />
+            <MarkSoldOutSubmitButton
+              label={confirmation.confirmLabel}
+              disabled={!confirmation.canVerifyPickup}
+            />
           </div>
         </form>
       </div>

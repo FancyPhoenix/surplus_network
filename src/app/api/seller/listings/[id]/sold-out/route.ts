@@ -1,40 +1,41 @@
 import { getDb } from "@/db";
 import { listings } from "@/db/schema";
-import { and, eq, ne } from "drizzle-orm";
-import { isUuid, jsonError } from "@/lib/api/validation";
+import { eq } from "drizzle-orm";
+import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
+import { markListingSoldOutWithToken } from "@/lib/pickup";
 import { requireShopStaff } from "@/lib/seller/auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** Matches the buyer's 6-digit pickup code before marking the post sold out. */
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Invalid listing id.");
 
-  const db = getDb();
-  const current = await db
-    .select({ id: listings.id, shopId: listings.shopId })
+  const body = await readJsonObject(req);
+  if (!body) return jsonError("Expected a JSON object.");
+
+  const [current] = await getDb()
+    .select({ shopId: listings.shopId })
     .from(listings)
     .where(eq(listings.id, id))
     .limit(1);
-
-  if (current.length === 0) return jsonError("Listing not found", 404);
+  if (!current) return jsonError("Listing not found", 404);
 
   // Enforce shop ownership.
-  const auth = await requireShopStaff(current[0].shopId);
+  const auth = await requireShopStaff(current.shopId);
   if (auth instanceof Response) return auth;
 
-  const updated = await db
-    .update(listings)
-    .set({ status: "sold_out", soldOutAt: new Date(), quantityLeft: 0 })
-    // Not for hidden posts: restocking a sold-out post would put it back on sale.
-    .where(and(eq(listings.id, id), ne(listings.status, "archived")))
-    .returning({ id: listings.id });
+  const result = await markListingSoldOutWithToken({
+    listingId: id,
+    shopId: current.shopId,
+    buyerToken: body.buyerToken,
+  });
+  if (!result.ok) return jsonError(result.message, 400);
 
-  if (updated.length === 0) return jsonError("Listing not found", 404);
-
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, verified: result.data.verified });
 }

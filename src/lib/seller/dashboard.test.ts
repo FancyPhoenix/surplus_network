@@ -25,6 +25,7 @@ vi.mock("@/db", () => ({
     },
   }),
 }));
+vi.mock("@/lib/pickup", () => ({ getShopPickupRequests: async () => [] }));
 vi.mock("@/lib/photos", () => ({}));
 vi.mock("@/lib/storage", () => ({}));
 vi.mock("./context", () => ({ getCurrentShopId: async () => SHOP_ID }));

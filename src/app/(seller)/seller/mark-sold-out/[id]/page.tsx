@@ -29,9 +29,11 @@ export default async function SellerMarkSoldOutPage({
   if (!confirmation) notFound();
 
   const errorMessage =
-    query.error === "mark-failed"
-      ? "We couldn’t mark this listing as sold out. Please try again."
-      : undefined;
+    query.error === "no-shop"
+      ? "No shop found for your account."
+      : typeof query.error === "string" && query.error
+        ? query.error
+        : undefined;
 
   return (
     <SellerMarkSoldOutScreen

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ShopOwnerHome } from "@/lib/seller/shop-owner-home";
 import { ListingCard } from "./listing-card";
+import { PickupRequests } from "./pickup-requests";
 import { SellerListings } from "./seller-listings";
 import { SellerNavigation } from "./shop-owner-navigation";
 
@@ -288,6 +289,10 @@ export function ShopOwnerHomeScreen({
             <div className="lg:hidden">
               <PostFoodCta cta={data.postCta} />
             </div>
+
+            {data.pickupRequests && (
+              <PickupRequests requests={data.pickupRequests} />
+            )}
 
             {data.needsAttention && data.attentionListing && (
               <section className="flex flex-col gap-3">

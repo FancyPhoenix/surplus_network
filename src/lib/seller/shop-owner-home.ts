@@ -1,9 +1,10 @@
 import { cache } from "react";
 import { getDb } from "@/db";
 import { shops, listings, reports } from "@/db/schema";
-import { and, desc, eq, gt, isNull, ne, not, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, not, sql } from "drizzle-orm";
 import { reportReasons } from "@/lib/buyer/report";
 import { isUuid } from "@/lib/api/validation";
+import { getShopPickupRequests, type ShopPickupRequest } from "@/lib/pickup";
 import { formatShopDateTime, startOfShopDay } from "@/lib/time";
 import { getCurrentShopId } from "./context";
 import { getSellerState } from "./onboarding";
@@ -90,6 +91,8 @@ export type ShopOwnerHome = {
     subtitle: string;
   };
   attentionListing?: SellerListing;
+  /** In-app pickup notifications, with the shop's own 6-digit code for each buyer. */
+  pickupRequests?: ShopPickupRequest[];
   liveListings: SellerListing[];
   endedListings: EndedListing[];
   endedCount: number;
@@ -223,7 +226,7 @@ export const getShopOwnerHome = cache(async (): Promise<ShopOwnerHome> => {
   const ofShop = eq(listings.shopId, shopId);
   const todayStart = startOfShopDay(new Date()).toISOString();
 
-  const [shop, liveListingsData, endedListingsData, [totals], openReports] = await Promise.all([
+  const [shop, liveListingsData, endedListingsData, [totals], openReports, pickupRequests] = await Promise.all([
     db.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId)).limit(1),
     db.select().from(listings).where(and(ofShop, onOffer)).orderBy(desc(listings.createdAt)),
     db
@@ -245,6 +248,7 @@ export const getShopOwnerHome = cache(async (): Promise<ShopOwnerHome> => {
       .from(reports)
       .innerJoin(listings, eq(listings.id, reports.listingId))
       .where(and(ofShop, isNull(reports.resolvedAt))),
+    getShopPickupRequests(shopId),
   ]);
 
   if (shop.length === 0) return emptyHome(status);
@@ -312,6 +316,7 @@ export const getShopOwnerHome = cache(async (): Promise<ShopOwnerHome> => {
       disabled: !(isApproved && state.hasLocation),
     },
     liveListings,
+    pickupRequests,
     endedListings,
     endedCount: totals?.ended ?? 0,
   };
@@ -357,8 +362,6 @@ type QuantityResult =
   | { ok: true; quantity: number }
   | { ok: false; message: string };
 
-type SoldOutResult = { ok: true } | { ok: false; message: string };
-
 export async function updateListingQuantity(
   listingId: string,
   quantity: number,
@@ -400,33 +403,4 @@ export async function updateListingQuantity(
   }
 
   return { ok: true, quantity };
-}
-
-export async function markListingSoldOut(listingId: string): Promise<SoldOutResult> {
-  if (!isUuid(listingId)) {
-    return { ok: false, message: "This post no longer exists." };
-  }
-
-  const shopId = await getCurrentShopId();
-  if (!shopId) return { ok: false, message: "No shop found." };
-
-  const db = getDb();
-  const updated = await db
-    .update(listings)
-    .set({ status: "sold_out", soldOutAt: new Date(), quantityLeft: 0 })
-    // Not for hidden posts: restocking a sold-out post would put it back on sale.
-    .where(
-      and(
-        eq(listings.id, listingId),
-        eq(listings.shopId, shopId),
-        ne(listings.status, "archived"),
-      ),
-    )
-    .returning({ id: listings.id });
-
-  if (updated.length === 0) {
-    return { ok: false, message: "This post no longer exists." };
-  }
-
-  return { ok: true };
 }
