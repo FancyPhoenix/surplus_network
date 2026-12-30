@@ -12,6 +12,7 @@ let rows: unknown[] = [];
 let orderedBy: SQL[] = [];
 let page: Record<string, number> = {};
 const saveReport = vi.hoisted(() => vi.fn(async () => {}));
+const hasVerifiedPickupForListing = vi.hoisted(() => vi.fn(async () => true));
 
 vi.mock("@/db", () => ({
   getDb: () => ({
@@ -37,6 +38,7 @@ vi.mock("@/db", () => ({
 vi.mock("@/lib/photos", () => ({ attachListingPhotos: async <T>(items: T) => items }));
 vi.mock("@/lib/seller/context", () => ({}));
 vi.mock("@/lib/reports", () => ({ saveReport }));
+vi.mock("@/lib/pickup", () => ({ hasVerifiedPickupForListing }));
 vi.mock("./context", () => ({ getCurrentBuyerId: async () => "buyer-1" }));
 
 const row = (name: string, latitude: string | null, changes: object = {}) => ({
@@ -54,6 +56,7 @@ beforeEach(() => {
   orderedBy = [];
   page = {};
   saveReport.mockClear();
+  hasVerifiedPickupForListing.mockResolvedValue(true);
 });
 
 describe("distance and order", () => {
@@ -120,6 +123,13 @@ describe("reporting", () => {
     expect(saveReport).toHaveBeenCalledWith(
       expect.objectContaining({ listingId: LISTING_ID, reporterId: "buyer-1", reason: "not-available" }),
     );
+  });
+
+  it("refuses reports without a verified in-person pickup", async () => {
+    rows = [row("Bread", "16.8")];
+    hasVerifiedPickupForListing.mockResolvedValue(false);
+    expect((await send()).status).toBe("error");
+    expect(saveReport).not.toHaveBeenCalled();
   });
 
   it("refuses reports about hidden food", async () => {

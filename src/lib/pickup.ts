@@ -514,6 +514,30 @@ export async function hasVerifiedPickupForListing(
   return Boolean(row);
 }
 
+/** Verified pickup for a specific post, with the order backing its review. */
+export async function getVerifiedPickupForListing(
+  listingId: string,
+  buyerId: string,
+): Promise<{ orderId: string; shopId: string } | null> {
+  if (!isUuid(listingId) || !isUuid(buyerId)) return null;
+  const [row] = await getDb()
+    .select({ orderId: pickupVerifications.orderId, shopId: listings.shopId })
+    .from(pickupVerifications)
+    .innerJoin(listings, eq(pickupVerifications.listingId, listings.id))
+    .where(
+      and(
+        eq(pickupVerifications.listingId, listingId),
+        eq(pickupVerifications.buyerId, buyerId),
+        isNotNull(pickupVerifications.shopConfirmedAt),
+        isNotNull(pickupVerifications.buyerConfirmedAt),
+        isNotNull(pickupVerifications.verifiedAt),
+        isNotNull(pickupVerifications.orderId),
+      ),
+    )
+    .limit(1);
+  return row?.orderId ? { orderId: row.orderId, shopId: row.shopId } : null;
+}
+
 /** Completed order from a verified pickup at this shop, for backing a review. */
 export async function getVerifiedPickupOrder(input: {
   buyerId: string;

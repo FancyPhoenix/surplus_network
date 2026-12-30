@@ -14,8 +14,14 @@ import {
   SoldOutBanner,
   ViewShopButton,
 } from "@/components/buyer/food-detail/food-detail";
+import { PickupReviewForm } from "@/components/buyer/food-detail/pickup-review-form";
+import { PickupVerificationCard } from "@/components/buyer/food-detail/pickup-verification-card";
+import { getDb } from "@/db";
+import { reviews } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { findSoldOutFoodById, findSimilarFood, isSoldOut } from "@/lib/buyer/food";
-import { getCurrentBuyerCoordinates } from "@/lib/buyer/context";
+import { getCurrentBuyerCoordinates, getCurrentBuyerId } from "@/lib/buyer/context";
+import { getBuyerPickupState, getVerifiedPickupForListing } from "@/lib/pickup";
 
 export async function generateMetadata({
   params,
@@ -38,6 +44,28 @@ export default async function FoodDetailPage({
   const listing = await findSoldOutFoodById(id, coords);
   if (!listing) notFound();
 
+  const buyerId = await getCurrentBuyerId();
+  const pickupState = await getBuyerPickupState(id, buyerId);
+  const verifiedPickup = pickupState.canReview
+    ? await getVerifiedPickupForListing(id, buyerId!)
+    : null;
+  const alreadyReviewed = verifiedPickup
+    ? (await getDb()
+        .select({ id: reviews.id })
+        .from(reviews)
+        .where(eq(reviews.orderId, verifiedPickup.orderId))
+        .limit(1)).length > 0
+    : false;
+
+  const pickupSection = (
+    <>
+      <PickupVerificationCard foodId={listing.id} state={pickupState} />
+      {pickupState.canReview && !alreadyReviewed && (
+        <PickupReviewForm foodId={listing.id} />
+      )}
+    </>
+  );
+
   if (isSoldOut(listing) || listing.ended) {
     const similar = await findSimilarFood(listing.id, 3, coords);
 
@@ -51,6 +79,7 @@ export default async function FoodDetailPage({
             <SoldOutBanner listing={listing} />
             <MutedFoodInfoCard listing={listing} />
             <ViewShopButton />
+            {pickupSection}
           </div>
         </div>
 
@@ -101,6 +130,7 @@ export default async function FoodDetailPage({
           <LiveStatusCard listing={listing} />
           <ShopCard listing={listing} />
           <PayNote listing={listing} />
+          {pickupSection}
           <DirectionsBar listing={listing} />
           <ReportLink foodId={listing.id} label="Report this post" />
         </div>

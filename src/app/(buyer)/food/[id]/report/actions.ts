@@ -1,6 +1,7 @@
 "use server";
 
 import { findSoldOutFoodById } from "@/lib/buyer/food";
+import { hasVerifiedPickupForListing } from "@/lib/pickup";
 import { saveReport } from "@/lib/reports";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
 import {
@@ -51,6 +52,12 @@ export async function submitReport(
   const buyerId = await getCurrentBuyerId();
   if (!buyerId) {
     return { status: "error", message: "Sign in to send a report." };
+  }
+  if (!(await hasVerifiedPickupForListing(foodId, buyerId))) {
+    return {
+      status: "error",
+      message: "Verify your in-person pickup before sending a report.",
+    };
   }
 
   await saveReport({
