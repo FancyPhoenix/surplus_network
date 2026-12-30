@@ -1,8 +1,8 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { after } from "next/server";
 import { cache } from "react";
 import { getDb } from "@/db";
-import { orders, profiles } from "@/db/schema";
+import { profiles } from "@/db/schema";
 import { getOrCreateOwnProfile, getOwnProfile, getSessionUser, type OwnProfile } from "@/lib/auth/session";
 import { getCurrentBuyerId } from "./context";
 import { reverseGeocodeLabel } from "./location-label";
@@ -11,7 +11,6 @@ import { reverseGeocodeLabel } from "./location-label";
  * Buyer data needed by /profile and the shared settings sidebar.
  *
  * `name` maps to `profiles.display_name`. Email comes from the auth session.
- * Impact numbers are aggregated from completed orders.
  */
 export type BuyerProfile = {
   id: string;
@@ -21,8 +20,6 @@ export type BuyerProfile = {
   /** True when the buyer has saved their location coordinates. */
   hasLocation: boolean;
   locationLabel: string | null;
-  mealsRescuedThisMonth: number;
-  savedThisMonthKyats: number;
 };
 
 export function initialsFor(name: string, email: string): string {
@@ -145,26 +142,8 @@ export const getBuyerProfile = cache(async function getBuyerProfile(): Promise<B
       initials: initialsFor("", email),
       hasLocation: false,
       locationLabel: null,
-      mealsRescuedThisMonth: 0,
-      savedThisMonthKyats: 0,
     };
   }
-
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const [impact] = await getDb()
-    .select({
-      mealsRescued: count(),
-      saved: sql<number>`COALESCE(SUM(${orders.totalAmount}), 0)`.mapWith((val) => Number(val)),
-    })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.buyerId, profile.id),
-        eq(orders.status, "completed"),
-        sql`${orders.createdAt} >= ${monthStart.toISOString()}`,
-      ),
-    );
 
   return {
     id: profile.id,
@@ -172,7 +151,5 @@ export const getBuyerProfile = cache(async function getBuyerProfile(): Promise<B
     email,
     initials: initialsFor(profile.displayName, email),
     ...locationOf(profile),
-    mealsRescuedThisMonth: Number(impact?.mealsRescued ?? 0),
-    savedThisMonthKyats: Number(impact?.saved ?? 0),
   };
 });

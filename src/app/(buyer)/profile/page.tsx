@@ -13,12 +13,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LogOutButton } from "@/components/buyer/profile/log-out-button";
 import { SettingsSidebar } from "@/components/buyer/profile/settings-sidebar";
-import { formatKyat } from "@/lib/format";
 import { getBuyerProfile, type BuyerProfile } from "@/lib/buyer/profile";
 import { getAdminAccess } from "@/lib/auth/admin";
-import { getDb } from "@/db";
-import { savedShops } from "@/db/schema";
-import { count, eq } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Profile | Surplus Network" };
 
@@ -40,21 +36,6 @@ function settingsRowsFor(buyer: BuyerProfile): SettingsRow[] {
     { label: "Location", icon: MapPin, value: buyer.hasLocation ? buyer.locationLabel || "Saved" : "Not set", href: "/profile/location" },
     { label: "How it works", icon: CircleQuestionMark, href: "/profile/how-it-works" },
     { label: "Terms & privacy", icon: FileText, href: "/terms" },
-  ];
-}
-
-function statsFor(buyer: BuyerProfile) {
-  return [
-    {
-      value: String(buyer.mealsRescuedThisMonth),
-      label: "Meals rescued",
-      accent: true,
-    },
-    {
-      value: formatKyat(buyer.savedThisMonthKyats),
-      label: "Saved this month",
-      accent: false,
-    },
   ];
 }
 
@@ -101,17 +82,15 @@ function OwnShopCta() {
 
 function MobileProfile({
   buyer,
-  stats,
   isAdmin,
 }: {
   isAdmin: boolean;
   buyer: BuyerProfile;
-  stats: { value: string; label: string; accent: boolean }[];
 }) {
 
   return (
     <div className="flex flex-col gap-4.5 lg:hidden">
-      {/* Green header with the buyer's impact, edge to edge under the shared header. */}
+      {/* Green header with the buyer's name, edge to edge under the shared header. */}
       <section
         aria-label="Your account"
         className="-mx-4 -mt-8 flex flex-col gap-4 rounded-b-[28px] bg-brand-600 px-4 pt-5 pb-5 text-white"
@@ -127,26 +106,6 @@ function MobileProfile({
             </p>
           </div>
         </div>
-
-        <dl className="flex items-center rounded-card bg-white px-2 py-3.5">
-          {stats.map(({ value, label, accent }, index) => (
-            <div key={label} className="contents">
-              {index > 0 && (
-                <span aria-hidden="true" className="h-9 w-px shrink-0 bg-ink-200" />
-              )}
-              <div className="flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5">
-                <dt className="text-micro font-semibold text-ink-600">{label}</dt>
-                <dd
-                  className={`text-[1.375rem] leading-7 font-extrabold ${
-                    accent ? "text-brand-600" : "text-ink-900"
-                  }`}
-                >
-                  {value}
-                </dd>
-              </div>
-            </div>
-          ))}
-        </dl>
       </section>
 
       <div className="flex flex-col gap-3.5">
@@ -205,12 +164,10 @@ function MobileProfile({
 
 function DesktopProfile({
   buyer,
-  stats,
   isAdmin,
 }: {
   isAdmin: boolean;
   buyer: BuyerProfile;
-  stats: { value: string; label: string; accent: boolean }[];
 }) {
 
   return (
@@ -221,27 +178,9 @@ function DesktopProfile({
         <div className="flex flex-col gap-1 pb-2">
           <h1 className="text-h2 text-ink-900">Account</h1>
           <p className="text-body font-medium text-ink-600">
-            Your impact and account details
+            Your account details
           </p>
         </div>
-
-        <dl className="grid grid-cols-2 gap-4">
-          {stats.map(({ value, label, accent }) => (
-            <div
-              key={label}
-              className="flex flex-col-reverse gap-1 rounded-2xl bg-ink-100 p-5"
-            >
-              <dt className="text-body-sm font-semibold text-ink-600">{label}</dt>
-              <dd
-                className={`text-[1.75rem] leading-9 font-extrabold ${
-                  accent ? "text-brand-600" : "text-ink-900"
-                }`}
-              >
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
 
         <div className="flex items-center gap-3 rounded-2xl bg-ink-100 p-4">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-100 text-brand-600">
@@ -285,29 +224,10 @@ export default async function ProfilePage() {
   const buyer = await getBuyerProfile();
   const isAdmin = (await getAdminAccess()).status === "admin";
 
-  let savedCount = 0;
-  if (buyer.id) {
-    const db = getDb();
-    const result = await db
-      .select({ count: count() })
-      .from(savedShops)
-      .where(eq(savedShops.buyerId, buyer.id));
-    savedCount = Number(result[0]?.count ?? 0);
-  }
-
-  const stats = [
-    ...statsFor(buyer),
-    {
-      value: String(savedCount),
-      label: "Saved shops",
-      accent: false,
-    },
-  ];
-
   return (
     <>
-      <MobileProfile buyer={buyer} stats={stats} isAdmin={isAdmin} />
-      <DesktopProfile buyer={buyer} stats={stats} isAdmin={isAdmin} />
+      <MobileProfile buyer={buyer} isAdmin={isAdmin} />
+      <DesktopProfile buyer={buyer} isAdmin={isAdmin} />
     </>
   );
 }

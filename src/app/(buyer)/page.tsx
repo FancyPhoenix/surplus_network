@@ -34,11 +34,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-4 lg:gap-8">
-      <HomeHero
-        query={filters.query}
-        keepParams={keepParams}
-        mealsRescuedThisMonth={buyer.mealsRescuedThisMonth}
-      />
+      <HomeHero query={filters.query} keepParams={keepParams} />
 
       <div className="flex flex-col gap-4 lg:gap-6">
         <HomeFilters filters={filters} counts={counts} />
