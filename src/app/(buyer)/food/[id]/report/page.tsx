@@ -4,9 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { ReportForm } from "@/components/buyer/report/report-form";
-import { canBuyerReportListing } from "@/app/(buyer)/food/[id]/actions";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
 import { findSoldOutFoodById, isFree, shopFor } from "@/lib/buyer/food";
+import { hasVerifiedPickupForListing } from "@/lib/pickup";
 import { formatKyat } from "@/lib/format";
 
 export async function generateMetadata({
@@ -27,10 +27,10 @@ export default async function ReportPage({
   if (!listing) notFound();
 
   const shop = shopFor(listing);
-  const canReport = await canBuyerReportListing(
-    listing.id,
-    await getCurrentBuyerId(),
-  );
+  const buyerId = await getCurrentBuyerId();
+  const canReport = buyerId
+    ? await hasVerifiedPickupForListing(listing.id, buyerId)
+    : false;
 
   return (
     <div className="mx-auto flex w-full max-w-140 flex-col gap-4 lg:gap-5">

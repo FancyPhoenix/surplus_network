@@ -8,7 +8,6 @@ import {
   confirmPickupWithShopToken,
   generateBuyerPickupToken,
   getVerifiedPickupForListing,
-  hasVerifiedPickupForListing,
 } from "@/lib/pickup";
 
 export type PickupActionState = {
@@ -118,13 +117,4 @@ export async function submitPickupReviewAction(
   return inserted.length > 0
     ? { status: "sent" }
     : { status: "error", message: "You already reviewed this pickup." };
-}
-
-/** Server-side guard used by the report page and the report action. */
-export async function canBuyerReportListing(
-  foodId: string,
-  buyerId: string | null,
-): Promise<boolean> {
-  if (!buyerId) return false;
-  return hasVerifiedPickupForListing(foodId, buyerId);
 }
