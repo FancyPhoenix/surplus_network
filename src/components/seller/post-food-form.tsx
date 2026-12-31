@@ -48,6 +48,7 @@ export function PostFoodForm({ draft }: { draft: PostFoodDraft | null }) {
   const [state, formAction, pending] = useActionState(submitPostFood, initialPostFoodState);
   const [kind, setKind] = useState<SellingType>(initial.kind);
   const [name, setName] = useState(initial.name);
+  const [expirationDate, setExpirationDate] = useState(initial.expirationDate);
   const [normalPrice, setNormalPrice] = useState(initial.normalPrice);
   const [yourPrice, setYourPrice] = useState(initial.yourPrice);
   const [safeToEat, setSafeToEat] = useState(false);
@@ -153,6 +154,28 @@ export function PostFoodForm({ draft }: { draft: PostFoodDraft | null }) {
               className={`${inputClasses} ${errorFor("name") ? "border-danger-500" : "border-ink-200"}`}
             />
             {errorFor("name") && <FieldError id="food-name-error">{errorFor("name")}</FieldError>}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="food-expiration-date" className="text-body-sm font-bold text-ink-900">
+              Expiration date <span className="text-body-sm font-medium text-ink-400">(optional)</span>
+            </label>
+            <input
+              id="food-expiration-date"
+              name="expirationDate"
+              type="date"
+              value={expirationDate}
+              onChange={(event) => setExpirationDate(event.target.value)}
+              aria-invalid={Boolean(errorFor("expirationDate")) || undefined}
+              aria-describedby={errorFor("expirationDate") ? "food-expiration-date-error" : undefined}
+              className={`${inputClasses} ${errorFor("expirationDate") ? "border-danger-500" : "border-ink-200"}`}
+            />
+            <p className="text-micro font-medium text-ink-400">
+              Best-before date, if the food has one. Shown to buyers.
+            </p>
+            {errorFor("expirationDate") && (
+              <FieldError id="food-expiration-date-error">{errorFor("expirationDate")}</FieldError>
+            )}
           </div>
 
           <fieldset className="flex flex-col gap-2">

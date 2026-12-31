@@ -89,9 +89,10 @@ describe("seller dashboard", () => {
 
 describe("post again", () => {
   it("copies the old post, with the amount first posted", async () => {
-    selects = [[post({ quantityLeft: 0 })]];
+    selects = [[post({ quantityLeft: 0, expirationDate: "2028-05-20" })]];
     expect(await getPostAgainDraft(LISTING_ID)).toEqual({
-      kind: "discount", name: "Bread", normalPrice: "3,500", yourPrice: "1,500", quantity: 5,
+      kind: "discount", name: "Bread", expirationDate: "2028-05-20",
+      normalPrice: "3,500", yourPrice: "1,500", quantity: 5,
       allergens: ["wheat"], otherAllergens: "sesame", description: "Fresh",
     });
   });

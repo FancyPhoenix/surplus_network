@@ -7,11 +7,12 @@ import {
   stringArray,
   type JsonObject,
 } from "./validation";
-import { readPickupTime } from "@/lib/time";
+import { readExpirationDate, readPickupTime } from "@/lib/time";
 
 export type ListingPayload = {
   kind: "discount" | "free";
   name: string;
+  expirationDate: string | null;
   price: number | null;
   originalPrice: number | null;
   quantity: number;
@@ -33,6 +34,9 @@ export function parseListingPayload(body: JsonObject): ParseResult {
 
   const name = requiredText(body.name, 200);
   if (!name) return { ok: false, error: "Enter a food name." };
+
+  const expiration = readExpirationDate(body.expirationDate);
+  if (!expiration.ok) return { ok: false, error: expiration.message };
 
   const quantity = integerBetween(body.quantity, 0, 99);
   if (quantity === null) {
@@ -75,6 +79,7 @@ export function parseListingPayload(body: JsonObject): ParseResult {
     value: {
       kind: body.kind,
       name,
+      expirationDate: expiration.date,
       price: isDiscount ? price : null,
       originalPrice,
       quantity,

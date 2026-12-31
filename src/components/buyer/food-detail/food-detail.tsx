@@ -1,5 +1,6 @@
 import {
   Box,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -225,6 +226,25 @@ export function LiveStatusCard({ listing }: { listing: FoodListing }) {
         <TimeLeft until={listing.pickupUntilIso} />
       </div>
 
+      {listing.expirationDate && (
+        <>
+          <hr className="border-ink-200" />
+          <div className="flex items-center gap-3">
+            <span className={`${tileClasses} bg-warn-100 text-warn-700`}>
+              <CalendarDays aria-hidden="true" className="size-4.5" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p className="text-body font-bold text-ink-900">
+                Expires {listing.expirationDate}
+              </p>
+              <p className="text-caption font-medium text-ink-600">
+                Best-before date given by the shop
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+
       <p className="flex items-center gap-1.5 text-micro font-medium text-ink-600">
         <span aria-hidden="true" className="size-1.75 rounded-full bg-brand-500" />
         <span className="font-bold text-brand-700">Live</span>
@@ -414,6 +434,12 @@ export function MutedFoodInfoCard({ listing }: { listing: FoodListing }) {
           <Clock aria-hidden="true" className="size-3.25 shrink-0" />
           Was available until {listing.pickupUntil}
         </p>
+        {listing.expirationDate && (
+          <p className="flex items-center gap-1 text-caption font-medium text-ink-400">
+            <CalendarDays aria-hidden="true" className="size-3.25 shrink-0" />
+            Expires {listing.expirationDate}
+          </p>
+        )}
       </div>
     </section>
   );

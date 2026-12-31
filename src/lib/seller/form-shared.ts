@@ -77,6 +77,7 @@ export type PostFoodState = {
   field?:
     | "photo"
     | "name"
+    | "expirationDate"
     | "normalPrice"
     | "yourPrice"
     | "safeToEat"
@@ -92,6 +93,8 @@ export const initialPostFoodState: PostFoodState = { status: "idle" };
 export type PostFoodDraft = {
   kind: SellingType;
   name: string;
+  /** YYYY-MM-DD for `<input type="date">`; empty when none. */
+  expirationDate: string;
   normalPrice: string;
   yourPrice: string;
   quantity: number;
@@ -103,6 +106,7 @@ export type PostFoodDraft = {
 export const emptyPostFoodDraft: PostFoodDraft = {
   kind: "discount",
   name: "",
+  expirationDate: "",
   normalPrice: "",
   yourPrice: "",
   quantity: 1,
@@ -157,6 +161,8 @@ export type PostFoodInput = {
   shopId: string;
   kind: SellingType;
   name: string;
+  /** Optional YYYY-MM-DD expiration date. */
+  expirationDate?: string | null;
   /** Uploaded to object storage by the backend. */
   photo: File;
   quantity: number;
@@ -248,6 +254,8 @@ export type SellerEditFood = {
   approvalLabel: string;
   statusLine: string;
   name: string;
+  /** YYYY-MM-DD for `<input type="date">`; empty when none. */
+  expirationDate: string;
   kind: SellingType;
   normalPrice: string;
   yourPrice: string;
@@ -268,6 +276,7 @@ export type EditFoodState = {
   field?:
     | "photo"
     | "name"
+    | "expirationDate"
     | "normalPrice"
     | "yourPrice"
     | "safeToEat"
@@ -283,6 +292,8 @@ export type EditFoodInput = {
   id: string;
   kind: SellingType;
   name: string;
+  /** Omitted leaves it unchanged; null clears an existing date. */
+  expirationDate?: string | null;
   /** A new photo replaces the listing's cover photo. */
   photo?: File;
   normalPrice?: number;

@@ -73,6 +73,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     .update(listings)
     .set({
       name: value.name,
+      expirationDate: value.expirationDate,
       kind: value.kind,
       price: value.price === null ? null : String(value.price),
       originalPrice:

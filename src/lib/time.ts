@@ -19,6 +19,16 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
 });
+const dateWithYearFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: SHOP_TIME_ZONE,
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const yearFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: SHOP_TIME_ZONE,
+  year: "numeric",
+});
 
 /** "8:30 PM" */
 export function formatShopTime(date: Date): string {
@@ -77,4 +87,47 @@ export function readPickupTime(value: unknown, now = new Date()): PickupTimeResu
   if (!date) return { ok: false, message: "Choose a valid pick-up date and time." };
   if (date <= now) return { ok: false, message: "Choose a pick-up time in the future." };
   return { ok: true, date };
+}
+
+/** Reads a date-only `<input type="date">` value as YYYY-MM-DD, or null if invalid. */
+export function parseExpirationDate(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const date = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  // JavaScript rolls impossible dates over (Feb 31 → Mar 3); refuse them.
+  const wallClock = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(wallClock.getTime()) || wallClock.toISOString().slice(0, 10) !== date) {
+    return null;
+  }
+  return date;
+}
+
+export type ExpirationDateResult =
+  | { ok: true; date: string | null }
+  | { ok: false; message: string };
+
+/** Optional expiration date: blank means none; otherwise a real date, today or later. */
+export function readExpirationDate(value: unknown, now = new Date()): ExpirationDateResult {
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+    return { ok: true, date: null };
+  }
+  const date = parseExpirationDate(value);
+  if (!date) return { ok: false, message: "Choose a valid expiration date." };
+  const today = new Date(startOfShopDay(now).getTime() + SHOP_OFFSET_MS)
+    .toISOString()
+    .slice(0, 10);
+  if (date < today) {
+    return { ok: false, message: "Choose an expiration date that is not in the past." };
+  }
+  return { ok: true, date };
+}
+
+/** "today", "tomorrow", "Dec 30" or "Dec 30, 2027" in Myanmar time, to follow "Expires ". */
+export function formatExpirationDate(value: string, now = new Date()): string {
+  const date = parseExpirationDate(value);
+  if (!date) return value;
+  const noon = new Date(`${date}T12:00${SHOP_UTC_OFFSET}`);
+  const label = shopDayLabel(noon, now);
+  if (label === "Today" || label === "Tomorrow") return label.toLowerCase();
+  return date.startsWith(`${yearFormat.format(now)}-`) ? label : dateWithYearFormat.format(noon);
 }

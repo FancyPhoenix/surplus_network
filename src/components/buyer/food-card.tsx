@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   CircleCheck,
   Clock,
   Flag,
@@ -117,6 +118,13 @@ export function FoodCard({ listing }: { listing: FoodListing }) {
             {soldOut ? "Was until" : "Pick up until"} {listing.pickupUntil}
           </p>
         </div>
+
+        {listing.expirationDate && (
+          <p className="flex items-center gap-1 text-caption font-medium text-ink-600">
+            <CalendarDays aria-hidden="true" className="size-3.25 shrink-0" />
+            Expires {listing.expirationDate}
+          </p>
+        )}
 
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-ink-200 pt-1.5">
           <p className="flex min-w-0 items-center gap-1 text-micro font-medium text-ink-600">

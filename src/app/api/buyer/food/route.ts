@@ -17,6 +17,7 @@ function toListingResponse(listing: ListingRow) {
     id: listing.id,
     shopId: listing.shopId,
     name: listing.name,
+    expirationDate: listing.expirationDate,
     kind: listing.kind,
     price: listing.price === null ? null : Number(listing.price),
     originalPrice: listing.originalPrice === null ? null : Number(listing.originalPrice),
