@@ -14,13 +14,15 @@ export type SellerMarkSoldOut = {
   shopToken: string | null;
   /** True only while an unconfirmed buyer pickup code can be entered. */
   canVerifyPickup: boolean;
+  /** How many items are still available to record as collected. */
+  quantityLeft: number;
 };
 
 /**
  * Looks up the listing named in the confirmation dialog, together with the
- * pickup code pair waiting at the counter. Marking sold out requires matching
- * the buyer's 6-digit code, so a listing without a buyer code can't be marked
- * sold out from this dialog.
+ * pickup code pair waiting at the counter. Confirming a pickup requires
+ * matching the buyer's 6-digit code, so a listing without a buyer code can't be
+ * confirmed from this dialog.
  */
 export async function getListingForMarkSoldOut(
   id: string,
@@ -34,17 +36,22 @@ export async function getListingForMarkSoldOut(
 
   const requests = shopId ? await getShopPickupRequests(shopId) : [];
   const request = requests.find((r) => r.listingId === id && r.canMarkSoldOut);
+  const soldOutCondition =
+    request?.quantityLeft === 1
+      ? "the last remaining item is gone"
+      : `all ${request?.quantityLeft ?? 0} remaining items are gone`;
 
   return {
     id: listing.id,
     name: listing.name,
     title: "Confirm pickup?",
     description: request
-      ? `Enter the buyer’s 6-digit pickup code to confirm the handover. One item will be recorded as collected for “${listing.name}”.`
+      ? `Enter the buyer’s 6-digit pickup code and how many items they collected. “${listing.name}” sells out only when ${soldOutCondition}.`
       : `Ask the buyer to generate a pickup code on the post first. You can then match codes here to confirm the pickup.`,
     cancelLabel: "Cancel",
     confirmLabel: "Confirm pickup",
     shopToken: request?.shopToken ?? null,
     canVerifyPickup: Boolean(request),
+    quantityLeft: request?.quantityLeft ?? 0,
   };
 }

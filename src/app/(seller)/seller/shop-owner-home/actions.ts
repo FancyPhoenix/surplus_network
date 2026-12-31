@@ -19,8 +19,9 @@ export type ConfirmPickupState = {
 };
 
 /**
- * Shop enters the buyer's 6-digit pickup code. On a match, the post is marked
- * sold out and the buyer can finish verifying with the shop's own code.
+ * Shop enters the buyer's 6-digit pickup code and how many items were
+ * collected. On a match, that quantity is deducted and the buyer can finish
+ * verifying with the shop's own code.
  */
 export async function confirmPickupCodeAction(
   _previous: ConfirmPickupState,
@@ -29,6 +30,7 @@ export async function confirmPickupCodeAction(
   void _previous;
   const listingId = String(formData.get("listingId") ?? "").trim();
   const buyerToken = String(formData.get("buyerToken") ?? "").trim();
+  const quantity = formData.get("quantity");
   const shopId = await getCurrentShopId();
   if (!shopId) return { status: "error", message: "No shop found." };
 
@@ -36,18 +38,22 @@ export async function confirmPickupCodeAction(
     listingId,
     shopId,
     buyerToken,
+    quantity,
   });
   if (!result.ok) return { status: "error", message: result.message };
 
   revalidatePath("/seller/shop-owner-home");
   revalidatePath(`/food/${listingId}`);
   revalidatePath(`/food/${listingId}/report`);
-  const left = result.data.quantityLeft;
-  const qtyNote = left === 0 ? "Post is now sold out." : `${left} left on the post.`;
+  const { quantitySold, quantityLeft } = result.data;
+  const qtyNote =
+    quantityLeft === 0
+      ? "Post is now sold out."
+      : `${quantityLeft} left on the post.`;
   return {
     status: "ok",
     message: result.data.verified
-      ? `Codes matched and pickup verified. ${qtyNote}`
-      : `Code matched. One item recorded as collected (${qtyNote}). Waiting for the buyer's code.`,
+      ? `Codes matched and pickup verified. ${quantitySold} collected — ${qtyNote}`
+      : `Code matched. ${quantitySold} collected — ${qtyNote} Waiting for the buyer's code.`,
   };
 }

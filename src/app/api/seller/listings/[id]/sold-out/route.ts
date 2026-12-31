@@ -8,7 +8,7 @@ import { requireShopStaff } from "@/lib/seller/auth";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Matches the buyer's 6-digit pickup code before marking the post sold out. */
+/** Matches the buyer's 6-digit pickup code and deducts the collected quantity. */
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -34,8 +34,14 @@ export async function POST(
     listingId: id,
     shopId: current.shopId,
     buyerToken: body.buyerToken,
+    quantity: body.quantity,
   });
   if (!result.ok) return jsonError(result.message, 400);
 
-  return Response.json({ ok: true, verified: result.data.verified });
+  return Response.json({
+    ok: true,
+    verified: result.data.verified,
+    quantitySold: result.data.quantitySold,
+    quantityLeft: result.data.quantityLeft,
+  });
 }

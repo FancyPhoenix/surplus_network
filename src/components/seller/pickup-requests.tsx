@@ -50,7 +50,7 @@ function PickupRequestCard({ request }: { request: ShopPickupRequest }) {
       ) : shopConfirmed ? (
         <p className="flex items-center gap-2 text-body-sm font-semibold text-ink-600">
           <CircleCheck aria-hidden="true" className="size-4.5 shrink-0 text-brand-600" />
-          Code matched and post marked sold out. Waiting for the buyer to enter your code.
+          Code matched. Items recorded as collected. Waiting for the buyer to enter your code.
         </p>
       ) : request.canMarkSoldOut ? (
         <form action={formAction} className="flex flex-col gap-2">
@@ -75,15 +75,34 @@ function PickupRequestCard({ request }: { request: ShopPickupRequest }) {
               aria-label="Buyer's 6-digit pickup code"
               className="w-32 rounded-btn border border-ink-200 bg-white px-3 py-2.5 text-center font-mono text-body-lg font-extrabold tracking-[0.25em] text-ink-900 placeholder:tracking-[0.25em] placeholder:text-ink-400"
             />
-            <button
-              type="submit"
-              disabled={pending}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-600 px-3 py-2.5 text-body-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}
-            >
-              <KeyRound aria-hidden="true" className="size-4" />
-              {pending ? "Confirming…" : "Confirm pickup"}
-            </button>
+            <div className="flex flex-1 flex-col gap-1">
+              <label
+                htmlFor={`pickup-quantity-${request.id}`}
+                className="text-caption font-bold text-ink-900"
+              >
+                Items collected ({request.quantityLeft} left)
+              </label>
+              <input
+                id={`pickup-quantity-${request.id}`}
+                name="quantity"
+                type="number"
+                min={1}
+                max={request.quantityLeft}
+                defaultValue={1}
+                required
+                aria-label="Number of items collected"
+                className={`w-full rounded-btn border border-ink-200 bg-white px-3 py-2.5 text-center text-body-sm font-bold text-ink-900 ${focusClasses}`}
+              />
+            </div>
           </div>
+          <button
+            type="submit"
+            disabled={pending}
+            className={`flex items-center justify-center gap-1.5 rounded-btn bg-brand-600 px-3 py-2.5 text-body-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}
+          >
+            <KeyRound aria-hidden="true" className="size-4" />
+            {pending ? "Confirming…" : "Confirm pickup"}
+          </button>
         </form>
       ) : (
         <p className="text-caption font-medium text-ink-600">
@@ -121,7 +140,7 @@ export function PickupRequests({ requests }: { requests: ShopPickupRequest[] }) 
           Pickup codes
         </h2>
         <p className="text-body-sm font-medium text-ink-600">
-          Buyers waiting to collect. Give them your code in person and enter theirs to mark the food sold out.
+          Buyers waiting to collect. Give them your code in person, enter theirs and choose how many items they took.
         </p>
       </div>
       <div className="flex flex-col gap-3">

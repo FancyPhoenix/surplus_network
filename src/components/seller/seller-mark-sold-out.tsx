@@ -93,6 +93,23 @@ export function SellerMarkSoldOutScreen({
                 aria-label="Buyer's 6-digit pickup code"
                 className="w-full rounded-btn border border-ink-200 bg-white px-3 py-2.5 text-center font-mono text-body-lg font-extrabold tracking-[0.3em] text-ink-900 placeholder:tracking-[0.3em] placeholder:text-ink-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
               />
+              <label
+                htmlFor="mark-sold-out-quantity"
+                className="text-body-sm font-bold text-ink-900"
+              >
+                Items collected ({confirmation.quantityLeft} left)
+              </label>
+              <input
+                id="mark-sold-out-quantity"
+                name="quantity"
+                type="number"
+                min={1}
+                max={confirmation.quantityLeft}
+                defaultValue={1}
+                required
+                aria-label="Number of items collected"
+                className="w-full rounded-btn border border-ink-200 bg-white px-3 py-2.5 text-center text-body-sm font-bold text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              />
             </div>
           )}
 

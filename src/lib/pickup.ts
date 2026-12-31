@@ -3,9 +3,10 @@
  *
  * A buyer generates a 6-digit code for a live listing. The shop receives an
  * in-app notification with a different 6-digit code of its own. At the counter
- * the shop enters the buyer's code (which confirms the pickup and marks the
- * post sold out), and the buyer enters the shop's code (which unlocks reviews
- * and reports). Both sides must match before a pickup counts as verified.
+ * the shop enters the buyer's code and how many items were collected (which
+ * deducts that quantity and marks the post sold out only when none are left),
+ * and the buyer enters the shop's code (which unlocks reviews and reports).
+ * Both sides must match before a pickup counts as verified.
  *
  * Shop members can never generate or confirm a buyer pickup code for their own
  * shop, so a shop cannot buy its own food.
@@ -58,6 +59,7 @@ export type ShopPickupRequest = {
   buyerConfirmed: boolean;
   verified: boolean;
   canMarkSoldOut: boolean;
+  quantityLeft: number;
 };
 
 async function isShopMemberIn(
@@ -297,6 +299,7 @@ export async function getShopPickupRequests(
       verification: pickupVerifications,
       listingName: listings.name,
       listingStatus: listings.status,
+      quantityLeft: listings.quantityLeft,
       pickupUntil: listings.pickupUntil,
       buyerName: profiles.displayName,
     })
@@ -307,33 +310,62 @@ export async function getShopPickupRequests(
     .orderBy(desc(pickupVerifications.createdAt))
     .limit(20);
 
-  return rows.map(({ verification, listingName, listingStatus, pickupUntil, buyerName }) => ({
-    id: verification.id,
-    listingId: verification.listingId,
-    listingName,
-    buyerName,
-    shopToken: verification.shopToken,
-    shopConfirmed: Boolean(verification.shopConfirmedAt),
-    buyerConfirmed: Boolean(verification.buyerConfirmedAt),
-    verified: isPickupVerified(verification),
-    canMarkSoldOut:
-      !verification.shopConfirmedAt &&
-      listingStatus === "available" &&
-      pickupUntil.getTime() > Date.now(),
-  }));
+  return rows.map(
+    ({ verification, listingName, listingStatus, quantityLeft, pickupUntil, buyerName }) => ({
+      id: verification.id,
+      listingId: verification.listingId,
+      listingName,
+      buyerName,
+      shopToken: verification.shopToken,
+      shopConfirmed: Boolean(verification.shopConfirmedAt),
+      buyerConfirmed: Boolean(verification.buyerConfirmedAt),
+      verified: isPickupVerified(verification),
+      canMarkSoldOut:
+        !verification.shopConfirmedAt &&
+        listingStatus === "available" &&
+        Number(quantityLeft) > 0 &&
+        pickupUntil.getTime() > Date.now(),
+      quantityLeft: Number(quantityLeft),
+    }),
+  );
+}
+
+/** Whole number of items collected in one pickup, between 1 and what is left. */
+export function parsePickupQuantity(
+  raw: unknown,
+  available: number,
+): { ok: true; quantity: number } | { ok: false; message: string } {
+  const quantity =
+    raw === undefined
+      ? 1
+      : typeof raw === "number"
+        ? raw
+        : Number(String(raw).trim());
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > available) {
+    return { ok: false, message: `Choose a quantity between 1 and ${available}.` };
+  }
+  return { ok: true, quantity };
 }
 
 /**
- * The shop enters the buyer's 6-digit code. On a match, one item is handed
- * over: we decrement the listing quantity (marking it sold out only when the
- * last item is gone) and record the shop's confirmation. The pickup is fully
- * verified if the buyer has already entered the shop's code.
+ * The shop enters the buyer's 6-digit code and the number of items collected.
+ * On a match, that quantity is deducted (marking the post sold out only when
+ * the last item is gone) and the shop's confirmation is recorded. The pickup
+ * is fully verified if the buyer has already entered the shop's code.
  */
 export async function markListingSoldOutWithToken(input: {
   listingId: string;
   shopId: string;
   buyerToken: unknown;
-}): Promise<PickupResult<{ verified: boolean; listingName: string; quantityLeft: number }>> {
+  quantity?: unknown;
+}): Promise<
+  PickupResult<{
+    verified: boolean;
+    listingName: string;
+    quantityLeft: number;
+    quantitySold: number;
+  }>
+> {
   const { listingId, shopId } = input;
   const buyerToken = normalizeToken(input.buyerToken);
   if (!isUuid(listingId) || !isUuid(shopId)) {
@@ -391,6 +423,11 @@ export async function markListingSoldOutWithToken(input: {
       return { ok: false as const, message: "Your own shop’s codes can’t verify a pickup." };
     }
 
+    const quantityAvailable = Number(listing.quantityLeft);
+    const parsedQuantity = parsePickupQuantity(input.quantity, quantityAvailable);
+    if (!parsedQuantity.ok) return { ok: false as const, message: parsedQuantity.message };
+    const quantitySold = parsedQuantity.quantity;
+
     const now = new Date();
     const bothConfirmed = Boolean(verification.buyerConfirmedAt);
     await tx
@@ -415,7 +452,7 @@ export async function markListingSoldOutWithToken(input: {
       );
     }
 
-    const quantityLeft = Math.max(0, Number(listing.quantityLeft) - 1);
+    const quantityLeft = quantityAvailable - quantitySold;
     await tx
       .update(listings)
       .set(
@@ -427,7 +464,7 @@ export async function markListingSoldOutWithToken(input: {
 
     return {
       ok: true as const,
-      data: { verified: bothConfirmed, listingName: listing.name, quantityLeft },
+      data: { verified: bothConfirmed, listingName: listing.name, quantityLeft, quantitySold },
     };
   });
 }
