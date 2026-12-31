@@ -172,6 +172,7 @@ export async function getBuyerPickupState(
     .limit(1);
 
   const verified = Boolean(row && isPickupVerified(row) && !ownShop);
+  const hasPendingVerification = Boolean(row && !verified && !ownShop);
   return {
     canGenerate: !ownShop && onOffer && (!row || !row.shopConfirmedAt),
     verification: row
@@ -184,7 +185,13 @@ export async function getBuyerPickupState(
       : null,
     canReview: verified,
     canReport: verified,
-    blockedReason: ownShop ? "own-shop" : onOffer ? null : "not-available",
+    // Keep the pickup card visible for a buyer who already has a code, even if
+    // the listing sold out/expired after the shop confirmed their side.
+    blockedReason: ownShop
+      ? "own-shop"
+      : onOffer || hasPendingVerification || verified
+        ? null
+        : "not-available",
   };
 }
 
@@ -311,21 +318,22 @@ export async function getShopPickupRequests(
     verified: isPickupVerified(verification),
     canMarkSoldOut:
       !verification.shopConfirmedAt &&
-      listingStatus !== "archived" &&
+      listingStatus === "available" &&
       pickupUntil.getTime() > Date.now(),
   }));
 }
 
 /**
- * The shop enters the buyer's 6-digit code. On a match, the shop may mark the
- * listing sold out; the call does that too, and completes verification if the
- * buyer has already entered the shop's code.
+ * The shop enters the buyer's 6-digit code. On a match, one item is handed
+ * over: we decrement the listing quantity (marking it sold out only when the
+ * last item is gone) and record the shop's confirmation. The pickup is fully
+ * verified if the buyer has already entered the shop's code.
  */
 export async function markListingSoldOutWithToken(input: {
   listingId: string;
   shopId: string;
   buyerToken: unknown;
-}): Promise<PickupResult<{ verified: boolean; listingName: string }>> {
+}): Promise<PickupResult<{ verified: boolean; listingName: string; quantityLeft: number }>> {
   const { listingId, shopId } = input;
   const buyerToken = normalizeToken(input.buyerToken);
   if (!isUuid(listingId) || !isUuid(shopId)) {
@@ -355,6 +363,9 @@ export async function markListingSoldOutWithToken(input: {
     }
     if (listing.pickupUntil.getTime() <= Date.now()) {
       return { ok: false as const, message: "This post’s pick-up time has ended." };
+    }
+    if (Number(listing.quantityLeft) <= 0 || listing.status === "sold_out") {
+      return { ok: false as const, message: "This post is already sold out." };
     }
 
     const [verification] = await tx
@@ -404,14 +415,19 @@ export async function markListingSoldOutWithToken(input: {
       );
     }
 
+    const quantityLeft = Math.max(0, Number(listing.quantityLeft) - 1);
     await tx
       .update(listings)
-      .set({ status: "sold_out", soldOutAt: now, quantityLeft: 0 })
+      .set(
+        quantityLeft === 0
+          ? { status: "sold_out", soldOutAt: now, quantityLeft: 0 }
+          : { quantityLeft, status: "available", soldOutAt: null },
+      )
       .where(and(eq(listings.id, listingId), ne(listings.status, "archived")));
 
     return {
       ok: true as const,
-      data: { verified: bothConfirmed, listingName: listing.name },
+      data: { verified: bothConfirmed, listingName: listing.name, quantityLeft },
     };
   });
 }

@@ -81,7 +81,7 @@ function PickupRequestCard({ request }: { request: ShopPickupRequest }) {
               className={`flex flex-1 items-center justify-center gap-1.5 rounded-btn bg-brand-600 px-3 py-2.5 text-body-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50 ${focusClasses}`}
             >
               <KeyRound aria-hidden="true" className="size-4" />
-              {pending ? "Confirming…" : "Confirm & mark sold out"}
+              {pending ? "Confirming…" : "Confirm pickup"}
             </button>
           </div>
         </form>

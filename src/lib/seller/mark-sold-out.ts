@@ -38,12 +38,12 @@ export async function getListingForMarkSoldOut(
   return {
     id: listing.id,
     name: listing.name,
-    title: "Mark as sold out?",
+    title: "Confirm pickup?",
     description: request
-      ? `Enter the buyer’s 6-digit pickup code to confirm the handover. “${listing.name}” will show as sold out right away and leave the feed in 5 minutes.`
-      : `Ask the buyer to generate a pickup code on the post first. You can then match codes here and mark “${listing.name}” sold out.`,
+      ? `Enter the buyer’s 6-digit pickup code to confirm the handover. One item will be recorded as collected for “${listing.name}”.`
+      : `Ask the buyer to generate a pickup code on the post first. You can then match codes here to confirm the pickup.`,
     cancelLabel: "Cancel",
-    confirmLabel: "Confirm & mark sold out",
+    confirmLabel: "Confirm pickup",
     shopToken: request?.shopToken ?? null,
     canVerifyPickup: Boolean(request),
   };

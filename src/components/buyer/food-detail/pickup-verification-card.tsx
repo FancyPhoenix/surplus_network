@@ -35,13 +35,15 @@ export function PickupVerificationCard({
     initialState,
   );
 
-  if (state.blockedReason === "not-available") return null;
+  // Keep a pending verification visible even if the post is no longer on
+  // public offer (e.g. last item collected by another buyer after shop
+  // confirmed this buyer's code). They still need to enter the shop's code.
+  const hasActiveVerification = Boolean(state.verification && !state.verification.verified);
+  if (state.blockedReason === "not-available" && !hasActiveVerification && !state.verification?.verified) return null;
 
   const buyerToken =
     generateState.buyerToken ?? confirmState.buyerToken ?? state.verification?.buyerToken ?? null;
-  const shopConfirmed = Boolean(
-    confirmState.verified ?? state.verification?.shopConfirmed,
-  );
+  const shopConfirmed = Boolean(state.verification?.shopConfirmed);
   const verified = state.verification?.verified || Boolean(confirmState.verified);
   const generateError = generateState.status === "error" ? generateState.message : null;
   const confirmError = confirmState.status === "error" ? confirmState.message : null;

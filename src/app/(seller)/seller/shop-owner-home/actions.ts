@@ -42,10 +42,12 @@ export async function confirmPickupCodeAction(
   revalidatePath("/seller/shop-owner-home");
   revalidatePath(`/food/${listingId}`);
   revalidatePath(`/food/${listingId}/report`);
+  const left = result.data.quantityLeft;
+  const qtyNote = left === 0 ? "Post is now sold out." : `${left} left on the post.`;
   return {
     status: "ok",
     message: result.data.verified
-      ? "Codes matched, pickup verified and post marked sold out."
-      : "Codes matched and post marked sold out. Waiting for the buyer's code.",
+      ? `Codes matched and pickup verified. ${qtyNote}`
+      : `Code matched. One item recorded as collected (${qtyNote}). Waiting for the buyer's code.`,
   };
 }
