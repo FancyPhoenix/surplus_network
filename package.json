@@ -22,7 +22,8 @@
     "db:logs": "docker compose --env-file .env.local -f compose.yml logs -f db",
     "db:migrate:local": "drizzle-kit migrate --config=drizzle.local.config.ts",
     "db:reset": "docker compose --env-file .env.local -f compose.yml down -v && npm run db:start && npm run db:migrate:local",
-    "db:setup": "npm run db:start && npm run db:migrate:local"
+    "db:setup": "npm run db:start && npm run db:migrate:local",
+    "db:seed": "tsx scripts/seed-local.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1195.0",
