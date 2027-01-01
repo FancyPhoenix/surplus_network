@@ -1,8 +1,9 @@
 import { getDb } from "@/db";
 import { orders, profiles, reviews, shops } from "@/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { isUuid, jsonError, readJsonObject } from "@/lib/api/validation";
 import { getCurrentBuyerId } from "@/lib/buyer/context";
+import { getVerifiedPickupOrder } from "@/lib/pickup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,35 +76,23 @@ export async function POST(
 
   if (shop.length === 0) return jsonError("Shop not found", 404);
 
-  // Find a completed order for this buyer at this shop that hasn't been reviewed yet.
-  const order = await db
-    .select({
-      id: orders.id,
-      reviewId: reviews.id,
-    })
-    .from(orders)
-    .leftJoin(reviews, eq(orders.id, reviews.orderId))
-    .where(
-      and(
-        eq(orders.buyerId, buyerId),
-        eq(orders.shopId, shopId),
-        eq(orders.status, "completed"),
-        isNull(reviews.id),
-      ),
-    )
-    .limit(1);
-
-  if (order.length === 0) {
-    return jsonError(
-      "No completed, unreviewed order found for this shop.",
-      400,
-    );
+  // Reviews are allowed only after an in-person pickup with matching 6-digit codes.
+  const orderId = await getVerifiedPickupOrder({ buyerId, shopId });
+  if (!orderId) {
+    return jsonError("Verify your in-person pickup before leaving a review.", 403);
   }
+
+  const [existing] = await db
+    .select({ id: reviews.id })
+    .from(reviews)
+    .where(eq(reviews.orderId, orderId))
+    .limit(1);
+  if (existing) return jsonError("You already reviewed this pickup.", 409);
 
   const [review] = await db
     .insert(reviews)
     .values({
-      orderId: order[0].id,
+      orderId,
       shopId,
       rating,
     })

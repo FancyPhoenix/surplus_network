@@ -40,26 +40,23 @@ export async function PATCH(
   const body = await readJsonObject(req);
   if (!body) return jsonError("Expected a JSON object.");
 
-  const quantity = integerBetween(body.quantity, 0, 99);
+  // A post can only be marked sold out by matching a buyer's 6-digit pickup
+  // code, so the quantity stepper keeps at least one item on offer.
+  const quantity = integerBetween(body.quantity, 1, 99);
   if (quantity === null) {
-    return jsonError("Quantity must be a whole number between 0 and 99.");
+    return jsonError("Quantity must be a whole number between 1 and 99.");
   }
 
   // quantity_left is the stock still on offer; quantity_available is the total
   // originally posted, so it only grows if the seller adds more than that.
-  // Running out marks the listing sold out; restocking a sold-out listing
-  // puts it back on sale.
+  // Restocking a sold-out listing puts it back on sale.
   const { status, quantityAvailable } = current[0];
-  const soldOut = quantity === 0;
   const updated = await db
     .update(listings)
     .set({
       quantityLeft: quantity,
       quantityAvailable: Math.max(quantityAvailable, quantity),
-      ...(soldOut && status === "available"
-        ? { status: "sold_out" as const, soldOutAt: new Date() }
-        : {}),
-      ...(!soldOut && status === "sold_out"
+      ...(status === "sold_out"
         ? { status: "available" as const, soldOutAt: null }
         : {}),
     })

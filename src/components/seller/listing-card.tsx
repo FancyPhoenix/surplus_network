@@ -147,7 +147,7 @@ export function ListingCard({
           <button
             type="button"
             onClick={() => changeQuantity(-1)}
-            disabled={pending || soldOut || quantity === 0}
+            disabled={pending || soldOut || quantity <= 1}
             aria-label={`Decrease quantity of ${listing.name}`}
             className={`flex size-8 items-center justify-center rounded-[10px] border border-ink-200 bg-white disabled:opacity-50 ${focusClasses}`}
           >

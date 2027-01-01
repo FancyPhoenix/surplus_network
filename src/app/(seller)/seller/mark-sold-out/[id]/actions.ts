@@ -1,16 +1,36 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { markListingSoldOut } from "@/lib/seller/shop-owner-home";
+import { revalidatePath } from "next/cache";
+import { markListingSoldOutWithToken } from "@/lib/pickup";
+import { getCurrentShopId } from "@/lib/seller/context";
 
-/** Confirms the dialog and returns the seller to the home with the new status. */
+/** Matches the buyer's 6-digit code, then deducts the collected quantity. */
 export async function confirmMarkSoldOut(formData: FormData): Promise<void> {
   const id = String(formData.get("listingId") ?? "").trim();
-  const result = await markListingSoldOut(id);
+  const buyerToken = String(formData.get("buyerToken") ?? "").trim();
+  const quantity = formData.get("quantity");
+  const shopId = await getCurrentShopId();
 
-  if (!result.ok) {
-    redirect(`/seller/mark-sold-out/${encodeURIComponent(id)}?error=mark-failed`);
+  if (!shopId) {
+    redirect(`/seller/mark-sold-out/${encodeURIComponent(id)}?error=no-shop`);
   }
 
-  redirect(`/seller/shop-owner-home?sold-out=${encodeURIComponent(id)}`);
+  const result = await markListingSoldOutWithToken({
+    listingId: id,
+    shopId,
+    buyerToken,
+    quantity,
+  });
+
+  if (!result.ok) {
+    redirect(
+      `/seller/mark-sold-out/${encodeURIComponent(id)}?error=${encodeURIComponent(result.message)}`,
+    );
+  }
+
+  revalidatePath("/seller/shop-owner-home");
+  revalidatePath(`/food/${id}`);
+  revalidatePath(`/food/${id}/report`);
+  redirect("/seller/shop-owner-home");
 }
